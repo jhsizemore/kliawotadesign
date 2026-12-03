@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-11-27",
+  "reviewedAt": "2026-12-04",
   "timezone": "Pacific/Efate",
   "projects": [
     {
@@ -48,7 +48,7 @@
       "id": "port-vila-cbd",
       "title": "Port Vila CBD Redevelopment Simulator",
       "status": "Public-site build committed · Live unverified",
-      "description": "An interactive 3D exploration of central Port Vila and redevelopment possibilities. Version 0.1.33 added reference-photo alignment and on-model annotations; the route is committed, but live behaviour and site geometry remain independently unverified.",
+      "description": "An interactive 3D exploration of central Port Vila and redevelopment possibilities. A 30 November public-site build updates the scenario and reference layers and adds percentage-based startup progress. Live behaviour and site geometry remain independently unverified.",
       "unreleased": true
     },
     {
@@ -64,9 +64,9 @@
       "status": "Active development · Aggregate snapshot",
       "description": "A music-discovery workflow for remixes, edits and mashups. The working catalogue remains private.",
       "metric": {
-        "count": 3056,
+        "count": 3251,
         "sourceCount": 7,
-        "asOf": "2026-11-27"
+        "asOf": "2026-12-03"
       }
     },
     {
@@ -455,6 +455,25 @@
         "The available records did not establish a new public project launch during this period. The emphasis is on making existing tools dependable and finding ways for supporting information to enrich an experience rather than compete with it."
       ],
       "status": "The listening atlas remains an unreleased experiment; its source and runtime were not independently recovered or verified this week. Existing portfolio release labels remain unchanged, including the unreleased Odyssey fan set."
+    },
+    {
+      "id": "2026-12-04",
+      "from": "2026-11-28",
+      "through": "2026-12-04",
+      "publishedAt": "2026-12-04",
+      "title": "Making a city model easier to enter",
+      "paragraphs": [
+        "The Port Vila CBD Redevelopment Simulator received a new build on 30 November. The public codebase contains updated scenario, vision-rendering and reference-layer modules, together with a revised loading screen that shows startup progress as a percentage. The design problem is practical: a detailed 3D environment should give visitors a clear indication that work is happening before they reach the model.",
+        "The model continues to bring familiar city surroundings and indicative redevelopment concepts into a shared visual space. Keeping reference information distinguishable from the proposed future is important: a working visualisation is not a survey, an approved plan or a guarantee that a proposed change will happen.",
+        "DJ Radar added 195 indexed track/version-and-artist records, bringing the private catalogue to 3,251. The latest First Seen date was 3 December 2026, and Settings still specifies seven planned rotation sources rather than seven successful scans."
+      ],
+      "status": "The simulator build is committed in the public site repository; live operation and geometry have not been independently verified. No new public release was established in the available portfolio review. The Odyssey fan set remains unreleased.",
+      "sources": [
+        {
+          "label": "Simulator startup and build update",
+          "href": "https://github.com/jhsizemore/kliawotadesign/commit/2e01775582b9249154f6f7e374e5b3807ccdbf66"
+        }
+      ]
     }
   ]
 }
