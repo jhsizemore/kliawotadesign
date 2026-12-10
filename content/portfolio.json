@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-04",
+  "reviewedAt": "2026-12-11",
   "timezone": "Pacific/Efate",
   "projects": [
     {
@@ -64,9 +64,9 @@
       "status": "Active development · Aggregate snapshot",
       "description": "A music-discovery workflow for remixes, edits and mashups. The working catalogue remains private.",
       "metric": {
-        "count": 3251,
+        "count": 3502,
         "sourceCount": 7,
-        "asOf": "2026-12-03"
+        "asOf": "2026-12-10"
       }
     },
     {
@@ -474,6 +474,19 @@
           "href": "https://github.com/jhsizemore/kliawotadesign/commit/2e01775582b9249154f6f7e374e5b3807ccdbf66"
         }
       ]
+    },
+    {
+      "id": "2026-12-11",
+      "from": "2026-12-05",
+      "through": "2026-12-11",
+      "publishedAt": "2026-12-11",
+      "title": "From individual projects to reusable tools",
+      "paragraphs": [
+        "A review of earlier work this week looked at the difference between a finished experience and a reusable way to make one. Histomaps is a useful example: the visual presentation is already substantial, but the underlying authoring system still has migration work to do. The same question applies to interactive maps, place-based games and 3D visualisations. Reusing the underlying method should not come at the expense of the quality of each individual experience.",
+        "Music programming also provided a practical test of this approach. Work explored how themed sets could be organised around language, energy, familiarity and musical transitions rather than assembled as a simple list of songs. Meanwhile, DJ Radar's private index reached 3,502 populated track/version-and-artist records, 251 more than the previous snapshot. The latest First Seen date was 10 December 2026. Seven planned rotation sources remain specified; this is not a count of successful scans.",
+        "The private Reality Fracture draft companion underwent routine data validation, with 285 cards checked and no substantive change to ratings or confidence established in the available reviews. A stable tool does not need a new release merely because another review has taken place."
+      ],
+      "status": "The week's work was primarily review, research and maintenance. No new public project release was established in the available evidence. The Histomaps authoring system remains in development, Reality Fracture remains a private prototype, and the Odyssey fan set remains unreleased."
     }
   ]
 }
