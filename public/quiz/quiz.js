@@ -63,7 +63,7 @@ const questions = [
     prompt: "According to her 1973 hit, Tina Turner’s hometown had a speed limit of 25 miles an hour and prohibited motorcycles. What was the town called?",
     answer: "Nutbush, Tennessee",
     note: "Nutbush earns the point. The dance to Nutbush City Limits came from the New South Wales education department.",
-    song: "tFMXV2xqW8o",
+    song: "I07249JX8w4",
     source: "https://www.abc.net.au/news/2024-05-24/nutbush-city-limits-australian-dance-phenomenon/103885276"
   },
   {
