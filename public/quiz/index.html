@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#061c34">
+  <meta name="robots" content="noindex">
+  <title>Christmas Quiz 2026 · Port Vila</title>
+  <meta name="description" content="Ten questions, ten points. Gather your friends for the 2026 Christmas Quiz in Port Vila.">
+  <meta property="og:image" content="https://kliawota.design/quiz/lagoon.webp">
+  <base href="/quiz/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23061c34'/%3E%3Cpath fill='%23ffce65' d='M20 1Q22 19 38 20Q22 21 20 39Q18 21 2 20Q18 19 20 1'/%3E%3C/svg%3E">
+  <link rel="preload" href="lobster.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="lagoon.webp" as="image">
+  <link rel="stylesheet" href="style.css">
+  <script src="quiz.js" defer></script>
+</head>
+<body data-page="home">
+  <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><path d="M8.1 8a4 4 0 1 1 6 3.45c-1.45.89-2.1 1.74-2.1 3.06M12 19h.01"/></symbol>
+    <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 2.6-6 6.5-6s6.5 2 6.5 6M16 4.9a3.4 3.4 0 0 1 0 6.2m2 3.1c2.1.5 3.5 2.4 3.5 5.4"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4 20 12 6 20Z"/></symbol>
+    <symbol id="star" viewBox="0 0 32 40"><path stroke="none" fill="currentColor" d="M16 0C18 16 20 18 32 20C20 22 18 24 16 40C14 24 12 22 0 20C12 18 14 16 16 0Z"/></symbol>
+  </svg>
+
+  <div class="scene" aria-hidden="true"></div>
+  <header>
+    <button id="home" class="wordmark" aria-label="Return to quiz home" hidden>Christmas <span>Quiz</span></button>
+    <button id="scores" class="tool" hidden><svg><use href="#people"/></svg>Scores</button>
+    <button id="rules" class="tool circle" aria-label="How to play" title="How to play"><svg><use href="#help"/></svg></button>
+    <button id="fullscreen" class="tool circle" aria-label="Full screen" title="Full screen" hidden><svg><use href="#expand"/></svg></button>
+  </header>
+
+  <main>
+    <section id="welcome" aria-label="Quiz home">
+      <p class="place">Port Vila <svg><use href="#star"/></svg> 2026</p>
+      <h1>Christmas
+        <span class="gold">Quiz
+          <svg class="glint g1"><use href="#star"/></svg>
+          <svg class="glint g2"><use href="#star"/></svg>
+          <svg class="glint g3"><use href="#star"/></svg>
+          <svg class="glint g4"><use href="#star"/></svg>
+        </span>
+      </h1>
+      <p class="meta">10 questions <span>·</span> 10 points</p>
+      <div class="actions">
+        <button class="primary" id="start"><span>Start quiz</span><svg><use href="#right"/></svg></button>
+        <button class="secondary" id="teams"><svg><use href="#people"/></svg><span>Add teams</span></button>
+      </div>
+    </section>
+
+    <section id="game" hidden>
+      <nav id="steps" aria-label="Go to question"></nav>
+      <div id="turn" aria-live="polite" aria-atomic="true">
+        <p class="eyebrow" id="category"></p>
+        <h2 id="prompt" tabindex="-1"></h2>
+        <div id="answer" hidden>
+          <h3 id="solution"></h3>
+          <p id="note"></p>
+          <div class="links">
+            <button class="text-button" id="music" hidden><svg><use href="#play"/></svg>Play Nutbush City Limits</button>
+            <a id="source" target="_blank" rel="noopener">Source <svg><use href="#external"/></svg></a>
+          </div>
+        </div>
+      </div>
+      <button id="photo" aria-label="Enlarge NASA’s Earthset photograph" hidden>
+        <img src="earthset.jpg" width="1120" height="746" alt="A crescent Earth setting behind the Moon">
+        <span>Earthset · NASA <svg><use href="#expand"/></svg></span>
+      </button>
+      <button class="text-button" id="estimates" hidden>Enter guesses</button>
+      <div id="points" hidden>
+        <p id="markHelp"></p>
+        <div id="awards"></div>
+      </div>
+      <div class="actions" id="controls">
+        <button class="circle secondary" id="prev" aria-label="Previous question" title="Previous question"><svg><use href="#left"/></svg></button>
+        <button class="primary" id="reveal">Reveal answer</button>
+        <button class="secondary" id="next"><span>Next</span><svg><use href="#right"/></svg></button>
+      </div>
+    </section>
+
+    <section id="results" hidden>
+      <p class="eyebrow" id="endStatus"></p>
+      <h2 tabindex="-1" id="endTitle"></h2>
+      <p id="endNote"></p>
+      <ol class="ranking" id="finalScores"></ol>
+      <div class="actions">
+        <button id="review" class="primary"><span>Review answers</span><svg><use href="#right"/></svg></button>
+        <button id="restart" class="secondary">Play again</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog aria-labelledby="panelTitle">
+    <div class="panel-head">
+      <h2 id="panelTitle"></h2>
+      <button class="circle tool" id="close" aria-label="Close"><svg><use href="#cross"/></svg></button>
+    </div>
+    <div id="panel"></div>
+  </dialog>
+  <noscript>This quiz needs JavaScript to show the questions and reveal the answers.</noscript>
+</body>
+</html>
