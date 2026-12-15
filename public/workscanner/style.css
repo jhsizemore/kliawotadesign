@@ -465,3 +465,51 @@ dd{text-align:right;margin:0;font-weight:500}
   .reviewOrder label>.icon{display:block}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.sheethead h2{overflow-wrap:anywhere;min-width:0}
+.performance{margin-top:20px;scroll-margin-top:95px;--columns:minmax(126px,1fr) 10% 18% 9% 9% 11%;font-variant-numeric:tabular-nums}
+.originTop,.originTools,.originTools label,.groupAudit button{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.originTop h3{margin:0;font-size:20px;line-height:1.22}
+.performance select{width:auto;min-height:44px;padding:10px 30px 10px 10px;background-position:right 8px center;font-size:14px}
+.performance .modes{margin:0;gap:2px}
+.performance .modes button{min-height:44px}
+.originTools{margin:12px 0 16px;flex-wrap:wrap}
+.originTools label{font-size:13px;color:var(--muted);font-weight:500}
+.originHead,.originRow{display:grid;width:100%;grid-template-columns:var(--columns);align-items:center;gap:0;text-align:right}
+.originHead{color:var(--muted);font-size:13px;padding-bottom:7px}
+.originRow{border-top:1px solid var(--line);border-radius:0;min-height:60px;padding:10px 0;font-weight:500;font-size:16px}
+.originRow:disabled{cursor:default;opacity:.75}
+.originRow:enabled:hover,.originJobs button:hover,.groupAudit button:hover{background:var(--base)}
+.originHead span:first-child,.originName,.cash{text-align:left}
+.originName{font-size:15px;font-weight:610;padding-right:12px;overflow-wrap:anywhere}
+.originName i,.originName em{height:4px;background:var(--line);border-radius:6px;display:block;margin-top:6px}
+.originName em{background:var(--accent)}
+.originRow strong,.cash{color:var(--accent)}
+.cash{grid-column:1/-1;font-size:13px;padding-top:6px;overflow-wrap:anywhere}
+.performance p{font-size:13px;color:var(--muted);margin:12px 0 4px}
+.performance summary,.groupAudit summary{font-size:14px;font-weight:570;color:var(--accent);padding:12px 0;min-height:44px}
+.originJobs button{width:100%;display:grid;text-align:left;justify-content:stretch;gap:4px;padding:14px 3px;border-radius:0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.originJobs small{color:var(--muted);font-size:13px}
+.groupAudit{margin-top:10px}
+.groupAudit button{width:100%;border-radius:0;border-top:1px solid var(--line);text-align:left}
+.groupAudit b{white-space:nowrap;color:var(--accent);font-variant-numeric:tabular-nums}
+@media(max-width:660px){
+ .performance{margin-top:13px;--columns:18% 32% 15% 15% 20%}
+ .originTools{gap:6px}
+ .originTools label{font-size:0;gap:0}
+ .originHead{font-size:12px}
+ .originHead span:first-child{display:none}
+ .originHead span:nth-child(2),.originName+span{text-align:left}
+ .originRow{gap:6px 0}
+ .originName{grid-column:1/-1;display:block;position:relative;padding-right:0}
+ .originName i{margin-top:4px}
+ .performance .modes button{padding:0 10px}
+ .originTop h3{font-size:17px}
+ .performance select{font-size:13px;padding-left:8px;max-width:136px}
+ .cash{padding:0}
+}
+@media(max-width:360px){
+ .performance{padding:14px}
+ .performance .modes button{padding:0 7px}
+ .performance select{max-width:114px;font-size:12px}
+ .originHead{font-size:11px}
+}

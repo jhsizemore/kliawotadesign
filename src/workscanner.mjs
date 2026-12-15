@@ -1,3 +1,4 @@
+import {families} from '../public/workscanner/origins.js';
 import { Sweeps } from './workscanner-sweeps.mjs';
 import { reviewDigest } from './workscanner-trust.mjs';
 import { portalDigest } from './workscanner-index.mjs';
@@ -59,7 +60,7 @@ const categories=['Design','Editorial','Tender','Job','Proposal','Competition','
 const fit=['Check fit','Ready','Needs approval','On hold','Excluded'];
 const done=s=>['Submitted','Won','Lost'].includes(s);
 const scoreKeys=['applyScore','researchScore','wildScore'];
-const fields={selection:650,eligibility:650,shelved:10,applyScore:3,researchScore:3,wildScore:3,buyer:220,title:400,category:30,fit:24,region:100,stage:16,fee:300,bid:110,effort:80,window:120,dueNote:90,basis:650,source:160,url:1600,receipt:1600,reference:150,notes:6500,next:500,found:10,due:10,time:5,sent:10,follow:10,group:150};
+const fields={discovery:160,channel:55,revenue:16,currency:3,selection:650,eligibility:650,shelved:10,applyScore:3,researchScore:3,wildScore:3,buyer:220,title:400,category:30,fit:24,region:100,stage:16,fee:300,bid:110,effort:80,window:120,dueNote:90,basis:650,source:160,url:1600,receipt:1600,reference:150,notes:6500,next:500,found:10,due:10,time:5,sent:10,follow:10,group:150};
 function validUrl(s,mail=false){
   try{const u=new URL(s);return !u.username && !u.password && (['http:','https:'].includes(u.protocol)||(mail && u.protocol==='mailto:')) && !/[\r\n]/.test(s)}
   catch{return false}
@@ -74,6 +75,9 @@ function clean(o,old){
   }
   for(const key of scoreKeys)check(!job[key]||/^(100|[1-9]?\d)$/.test(job[key]),'Enter a whole score from 0 to 100.');
   job.stage||='New';job.fit||='Check fit';job.category||='Other';job.found||=vila();job.source||='Manual';
+  check(!job.channel||families.includes(job.channel),'Choose a source group.');
+  job.currency=job.currency.toUpperCase();
+  if(job.revenue)check(/^\d{1,11}(?:\.\d{1,2})?$/.test(job.revenue)&&/^[A-Z]{3}$/.test(job.currency),'Enter revenue and a three-letter currency such as VUV.');
   check(job.buyer && job.title,'Enter a buyer and a title.');
   check(stages.includes(job.stage)&&categories.includes(job.category)&&fit.includes(job.fit),'Invalid stage, category or review status.');
   check(!job.url||validUrl(job.url,true),'Use an http, https or mailto link.');
@@ -121,7 +125,7 @@ export class Workscanner {
     const skipped={marketplace:0,unreviewed:0,closed:0};
     for(const o of list){
       if(marketplace(o||{})){skipped.marketplace++;continue}
-      const j=clean(restricted?{...o,stage:'New',fit:'Check fit',receipt:'',shelved:'',applyScore:'',researchScore:'',wildScore:''}:o);
+      const j=clean(restricted?{...o,stage:'New',fit:'Check fit',receipt:'',revenue:'',currency:'',shelved:'',applyScore:'',researchScore:'',wildScore:''}:o);
       const k=keys(j);
       if(k.some(x=>seen.has(x))){duplicates++;continue}
       if(restricted){
@@ -176,9 +180,10 @@ export class Workscanner {
     const [session,device]=await Promise.all([digest(cookies.ws_session||''),digest(cookies.ws_device||'')]);
     let b={};
     if(post){
-      check(Number(req.headers.get('content-length')||0)<3800000,'Upload exceeds 3.8 MB.',413);
+      const limit=action==='review'?12500000:3800000;
+      check(Number(req.headers.get('content-length')||0)<limit,'Upload too large.',413);
       const raw=await req.text();
-      check(raw.length<3800000,'Upload exceeds 3.8 MB.',413);
+      check(raw.length<limit,'Upload too large.',413);
       try{b=JSON.parse(raw)}catch{check(false,'Expected JSON.')}
       check(b&&typeof b==='object','Expected JSON.');
     }
@@ -238,12 +243,12 @@ export class Workscanner {
       check(matches(await digest(req.headers.get('X-Review-Key')||''),reviewDigest),'Invalid review credential.',403);
       if(b.command==='countries'){
         check(b.data&&Array.isArray(b.data.rows)&&matches(await digest(JSON.stringify(b.data)),countryDigest),'Country edition mismatch.',400);
-        this.put('countryIndex',b.data);
+        this.put('countryIndex',b.data);this.sweeps.resetCatalog();
         return reply({count:b.data.rows.length});
       }
       if(b.command==='index'){
         check(Array.isArray(b.rows)&&b.rows.length===1870&&matches(await digest(JSON.stringify(b.rows)),portalDigest),'Portal edition mismatch.',400);
-        this.put('portalIndex',b.rows);
+        this.put('portalIndex',b.rows);this.sweeps.resetCatalog();
         return reply({count:b.rows.length});
       }
       const out=await this.sweeps.review(b,digest);
@@ -263,7 +268,11 @@ export class Workscanner {
       const scans=this.sql.exec('SELECT * FROM scans ORDER BY at DESC LIMIT 90').toArray().map(r=>({at:r.at,report:JSON.parse(r.body)}));
       return reply({signedIn:true,sweeps:this.sweeps.history(),starter:!!auth.device,jobs:this.jobs(),scans,audits:this.sql.exec('SELECT id FROM audits ORDER BY id DESC').toArray().map(r=>r.id)});
     }
-    if(action==='sweep')return reply(this.sweeps.rows(new URL(req.url).searchParams.get('id')||''));
+    if(action==='sweep'){
+      const p=new URL(req.url).searchParams;
+      const rows=this.sweeps.rows(p.get('id')||''),part=p.get('part');
+      return reply(rows.filter(r=>part==='Portals'?r.extra:part==='UN directory'?/^\d{3}$/.test(r.id):part==='Other sources'?!r.extra&&!/^\d{3}$/.test(r.id):true));
+    }
     if(action==='portals')return reply(this.get('portalIndex')||[]);
     if(action==='countries')return reply(this.get('countryIndex')||null);
     if(action==='directory')return reply(this.get('directory'));

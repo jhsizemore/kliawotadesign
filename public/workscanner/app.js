@@ -1,3 +1,4 @@
+import {channelFor,families,originOf,sourceReport,tenderRoute,money} from './origins.js';
 import {paint} from './chart.js';
 import {showPortals} from './portals.js';
 import {showCountries} from './countries.js';
@@ -73,7 +74,7 @@ async function api(path,body){
   }
   return json;
 }
-function signOutLocal(){state={};visibleAside=[];clearTimeout(pollId);sweepRows=[];sweepKey='';loadingSweep='';sweepView='UN directory';directory=[];auditRows=[];auditId='';modal.close();modal.innerHTML='';toast.hidden=true;toast.replaceChildren();reset(0)}
+function signOutLocal(){state={};sourceRows=[];visibleAside=[];clearTimeout(pollId);sweepRows=[];sweepKey='';loadingSweep='';sweepView='By group';directory=[];auditRows=[];auditId='';modal.close();modal.innerHTML='';toast.hidden=true;toast.replaceChildren();reset(0)}
 async function refresh(){
   const data=await api('state');
   if(!data.signedIn)signOutLocal();
@@ -202,12 +203,6 @@ async function moveAside(rows,aside){
 }
 // Earlier supplier calls were tagged by discipline. Recognize documented EOIs
 // without recategorizing those records or changing a user's review decisions.
-function tenderRoute(j){
-  const eoi=/\b(?:EOI|REOI|supplier call|expressions? of interest)\b/i.test([j.source,j.next,j.reference,j.title].join(' '));
-  if(j.category!=='Tender'&&!eoi)return '';
-  if(/\b(?:roster|pre[ -]?qualified pool|supplier pool|by assignment|per assignment|call[- ]off|framework agreement)\b/i.test([j.title,j.window,j.selection].join(' ')))return 'Supplier pool';
-  return eoi?'EOI':'Tender';
-}
 function card(j){
   const due=sent(j)?dueText(j):'';
   const decide=!j.shelved&&j.stage==='New';
@@ -293,7 +288,7 @@ function results(){
   let a=viewingAside?state.jobs.filter(j=>j.shelved):activeJobs().filter(j=>tab===0?(scope==='All leads'||j.stage===scope):tab===1?j.stage==='Pursuing'&&(scope==='All'||scope===j.fit):sent(j)&&(scope==='All'||j.stage===scope||scope==='Awaiting'&&j.stage==='Submitted'||scope==='Follow up'&&j.stage==='Submitted'&&j.follow));
   const key=tab===2?'sent':'found';
   const active=[kind,date&&short(date),filterFit].filter(Boolean);
-  a=a.filter(j=>(!date||j[key]===date)&&(!kind||j.category===kind)&&(!filterFit||j.fit===filterFit)&&(!q||[j.title,j.buyer,j.notes,j.region,j.source,j.reference,j.next,j.selection,j.eligibility,j.category,j.fee,j.stage].join(' ').toLowerCase().includes(q.toLowerCase())));
+  a=a.filter(j=>(!date||j[key]===date)&&(!kind||j.category===kind)&&(!filterFit||j.fit===filterFit)&&(!q||[j.title,j.buyer,j.notes,j.region,j.source,j.discovery,j.channel,j.reference,j.next,j.selection,j.eligibility,j.category,j.fee,j.stage].join(' ').toLowerCase().includes(q.toLowerCase())));
   const tenders=reviewing()?a.filter(tenderRoute):[];
   if(reviewing()&&tendersOnly)a=tenders;
   const order=scope==='Follow up'?'Deadline':sort;
@@ -402,6 +397,51 @@ function showRanks(){
   $('#priorities').outerHTML=priorityChart();
   $('#priorities').scrollIntoView({block:'start'});
 }
+let leaderboardMode='Source',scopePerformance='Tenders',sourceSort='Worthwhile',sourceLimit=6,sourceRows=[];
+const sourceCash=r=>[...r.amounts].sort(([a],[b])=>a.localeCompare(b)).map(([c,v])=>c+' '+(v/100).toLocaleString('en-US',{maximumFractionDigits:2})).join(' · ');
+function performancePanel(){
+  const cutoff=range==='All time'?'':offset(range==='7 days'?-6:-29);
+  const familiesMode=leaderboardMode==='Group';
+  sourceRows=sourceReport(activeJobs(),cutoff,familiesMode,scopePerformance==='Tenders');
+  const key=r=>({'Worthwhile':r.qualified,'Bids':r.bids,'Wins':r.won,'Found':r.leads.length})[sourceSort];
+  sourceRows.sort((a,b)=>key(b)-key(a)||b.won-a.won||b.bids-a.bids||b.qualified-a.qualified||b.leads.length-a.leads.length||a.name.localeCompare(b.name));
+  const count=sourceRows.reduce((n,r)=>n+r.leads.length,0);
+  const maximum=Math.max(1,...sourceRows.map(key));
+  const row=(r,i)=>{
+    const n=r.won+r.lost;
+    const cash=sourceCash(r);
+    return `<button class="originRow" type="button" data-do="origin-list" data-index="${i}" ${!r.leads.length?'disabled':''}>
+      <span class="originName">${html(r.name)}${r.inferred?'<small title="Includes source inferred from a link"> *</small>':''}<i><em style="width:${key(r)/maximum*100}%"></em></i></span>
+      <span>${r.leads.length}</span><strong>${r.qualified}</strong><span>${r.bids}</span><span>${r.won}</span><span>${n?Math.round(100*r.won/n)+'%':'—'}</span>
+      ${cash||r.missing?'<small class="cash">'+(cash?'Received '+html(cash):'')+(r.missing?(cash?' · ':'')+r.missing+' win'+(r.missing>1?'s':'')+' without revenue recorded':'')+'</small>':''}
+    </button>`;
+  };
+  return `<section id="performance" class="panel performance">
+    <div class="originTop"><h3>Source performance</h3><select id="performanceScope" aria-label="Include opportunities">${opt(['Tenders','All leads'],scopePerformance)}</select></div>
+    <div class="originTools"><div class="modes">${['Source','Group'].map(v=>button('origin-mode',v,'',v===leaderboardMode?'chosen':'',`data-mode="${v}" aria-pressed="${v===leaderboardMode}"`)).join('')}</div>
+    <label>Rank by <select id="originSort">${opt(['Worthwhile','Bids','Wins','Found'],sourceSort)}</select></label></div>
+    <div class="originHead"><span>${leaderboardMode}</span><span>Found</span><span>Worthwhile</span><span>Bids</span><span>Wins</span><span>Win %</span></div>
+    ${sourceRows.slice(0,sourceLimit).map(row).join('')}
+    ${!count?'<p>No matching discoveries for this period.</p>':''}
+    ${sourceRows.length>sourceLimit?button('origin-more','Show all '+sourceRows.length,'ChevronDown','textlink'):''}
+    <p>By discovery date · ${range}. Worthwhile means Ready, pursuing or bid on. ${sourceRows.some(r=>r.inferred)?'* Includes a source inferred from the brief link.':''}</p>
+    <details><summary>How results are counted</summary><p>Tap a row to see its opportunities. Tenders includes EOIs and supplier pools. Passed leads count only as found. Set-aside items stay out. Bids with a shared submission ID count once under the first discovery. Any win makes the bid a win. Win rate uses decided bids only.</p><p>Enter the original discovery source in Edit lead to correct a link-based estimate. Record actual payments on won jobs, once per payment. Amounts stay in their own currencies.</p></details>
+  </section>`;
+}
+function refreshPerformance(){
+  const panel=$('#performance');
+  if(panel)panel.outerHTML=performancePanel();
+}
+function sourceDetails(row){
+  if(!row)return;
+  const amount=sourceCash(row);
+  sheet(row.name,`<p>${row.qualified} worthwhile · ${row.bids} bids · ${row.won} won · ${row.lost} lost · ${row.bids-row.won-row.lost} pending</p>
+    ${amount?'<p>Received '+html(amount)+'</p>':''}
+    <div class="originJobs">${row.leads.slice().sort((a,b)=>b.found.localeCompare(a.found)).map(j=>{
+      const o=originOf(j);
+      return `<button type="button" data-do="detail" data-id="${html(j.id)}"><small>${html(j.buyer)} · ${html(j.stage)}${j.stage==='New'&&j.fit==='Ready'?' · Ready':''}</small><b>${html(j.title)}</b><small>${html(o.name)}${o.inferred?' · From link':''} · ${short(j.found)}${money(j)?' · '+html(money(j)):''}</small></button>`
+    }).join('')}</div>`);
+}
 function stats(root){
   const cutoff=range==='All time'?'':offset(range==='7 days'?-6:-29);
   const jobs=activeJobs();
@@ -416,7 +456,7 @@ function stats(root){
   const max=Math.max(...byDay,1);
   root.innerHTML=`<div class="heading"><h1>Stats</h1><select id="range" aria-label="Stats period">${opt(['7 days','30 days','All time'],range)}</select></div>
     <div class="figures panel">${stat(discovered.length,'Leads surfaced')}${stat(pitches.length,'Pitches sent')}${stat(deliveries,'Submissions')}${stat(decided?Math.round(100*wins/decided)+'%':'—','Win rate')}</div>
-    ${priorityChart()}<div class="charts"><section class="panel span"><h3>New leads by day</h3><p>Last ${days.length} days · Port Vila</p>
+    ${performancePanel()}${priorityChart()}<div class="charts"><section class="panel span"><h3>New leads by day</h3><p>Last ${days.length} days · Port Vila</p>
     <div class="hist">${byDay.map((n,i)=>`<button title="${short(days[i])} · ${n} leads" data-do="day" data-date="${days[i]}"><b>${n}</b><i style="height:${Math.max(2,100*n/max)}px"></i><span>${days[i].slice(-2)}</span></button>`).join('')}</div></section>
     <section class="panel"><h3>Submission outcomes</h3><p>${pitches.length} pitches across ${new Set(pitches.map(j=>j.buyer)).size} buyers</p>
     ${bars([['Awaiting outcome',pitches.length-decided],['Won',wins],['Lost',decided-wins]],pitches.length)}
@@ -424,11 +464,16 @@ function stats(root){
     <section class="panel"><h3>Work by category</h3><p>Based on discovery date</p>
     ${bars(kinds.map(k=>[k,discovered.filter(j=>j.category===k).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),discovered.length)}</section></div>`;
 }
-let sweepKey='',sweepRows=[],loadingSweep='',sweepView='UN directory',coverageGroup='',pollId;
+let sweepKey='',sweepRows=[],loadingSweep='',sweepView='By group',coverageGroup='',pollId;
 const outcomes=['Checked — opportunities found','Checked — nothing suitable','Login required','Inaccessible','Archived or inactive','Unchecked'];
 const flag=r=>r.status==='Unchecked'&&(r.sample?.length||r.hits?.length);
 const isUN=r=>/^\d{3}$/.test(r.id);
-const sumRun=r=>r?.finished?`${r.un.reviewed+r.other.reviewed} reviewed · ${r.un.barriers+r.other.barriers} blocked · ${r.un.count[5]+r.other.count[5]} unchecked`:r?`${r.processed} of ${r.total} pages processed`:'No full scan yet';
+const sumRun=r=>{
+ if(!r?.finished)return r?`${r.processed} of ${r.total} pages processed`:'No full scan yet';
+ const parts=[r.un,r.other,r.extended].filter(Boolean);
+ const sum=f=>parts.reduce((n,p)=>n+f(p),0);
+ return `${sum(p=>p.reviewed)} reviewed · ${sum(p=>p.barriers)} blocked · ${sum(p=>p.count[5])} unchecked`;
+};
 const running=()=>state.sweeps?.[0]&&!state.sweeps[0].finished;
 function progress(){
  const r=state.sweeps?.[0];
@@ -455,21 +500,22 @@ function sources(root){
  const last=state.scans[0],current=state.sweeps?.[0],feeds=sweepView==='Feeds';
  const keys=state.sweeps||[];
  if(!sweepKey&&keys.length)sweepKey=keys[0].id;
- const views=['UN directory','Other sources','Feeds'];
+ const views=['By group','UN directory','Other sources','Portals','Feeds'];
  root.innerHTML=`<div class="heading"><h1>Sources</h1>${button('scan',running()?'Scanning…':'Scan now','RefreshCw','primary',running()?'disabled':'')}</div>
  <div class="countryDoors"><button type="button" data-do="countries" class="portalDoor">${icon('Globe2',23)}<span>Browse by country<small>English sources · 195 countries and 49 other markets</small></span>${icon('ArrowUpRight')}</button>
  <button type="button" data-do="portals" class="portalDoor">${icon('Globe2',23)}<span>Browse portal index<small>1,870 portals · Government, NGOs, cities and specialist boards</small></span>${icon('ArrowUpRight')}</button></div>
  <section class="panel scanInfo">
  <h3>${icon('Radar',21)} Daily scan · 8 am Vila</h3>
- <p>441 UN entries, ${current?.other?.total??(current?.total?current.total-441:0)} other pages and 3 feeds. Possible matches need review before entering the job list.</p>
- ${current?`<strong>${current.finished?'Latest run':'In progress'} · ${stamp(current.id)}</strong><small>${sumRun(current)} · feeds separate</small>`:''}</section>
+ <p>4,474 entries and 3 feeds. The queue rotates across source groups. Possible matches need review before entering the job list.</p>
+ ${current?`<strong>${current.finished?'Latest run':'In progress'} · ${stamp(current.id)}</strong><small>${sumRun(current)} · ${current.processed&&current.finished?current.processed:current.total} entries · feeds separate</small>`:''}
+ ${button('performance','Source performance','ChartColumn','textlink')}</section>
  <div class="modes sourceTabs">${views.map(s=>button('srcview',s,'',s===sweepView?'chosen':'',`data-scope="${s}"`)).join('')}</div>`+
  (feeds?`<div class="charts"><section class="panel"><h3>Job feeds</h3><p>Feeds flag possible tenders for review. Only a verified buyer notice with a deadline, selection process and eligibility check can enter the inbox automatically.</p>
  ${last?last.report.map(r=>`<div class="feed">${link(r.url,r.name)}<small>${r.error?html(r.error):`${r.checked} listings read · ${r.candidates!=null?r.candidates+' possible tenders':r.added+' new · '+r.duplicates+' repeats'}`}</small></div>`).join(''):'<p>No runs yet.</p>'}
  </section><section class="panel"><h3>Feed history</h3><div class="logs">${state.scans.map(s=>`<div><span>${stamp(s.at)}</span><small>${s.report.filter(r=>!r.error).length}/3 feeds · ${s.report.reduce((n,r)=>n+(r.added||0),0)} new</small></div>`).join('')||'<p>No runs yet.</p>'}</div></section>
  <section class="panel span"><h3>More research</h3><p>Import new leads from saved reports. Matching leads keep their status and notes.</p>${button('import','Import leads','Upload')}</section></div>`:
  `<section class="panel dir">
- <div class="reportTop"><h3>${sweepView==='UN directory'?'UN tender directory':'Pacific & creative sources'}</h3>
+ <div class="reportTop"><h3>${sweepView==='UN directory'?'UN tender directory':sweepView==='By group'?'All source groups':sweepView==='Portals'?'Extended portals':'Pacific & creative sources'}</h3>
  ${button('report','Report','Download','light')}</div>
  <label>Scan date<select id="sweep">${keys.map(r=>`<option value="${r.id}" ${sweepKey===r.id?'selected':''}>${stamp(r.id)} Vila${r.finished?'':' · running'}</option>`).join('')}${sweepView==='UN directory'?state.audits.map(id=>`<option value="manual:${id}" ${sweepKey==='manual:'+id?'selected':''}>File · ${stamp(id)}</option>`).join(''):''}</select></label>
  <div id="summary"></div>
@@ -488,10 +534,12 @@ async function loadSources(){
     if(!directory.length)directory=await api('directory');
     const checked=file?await api('audit?id='+encodeURIComponent(file)):[];
     rows=directory.map((r,i)=>({status:'Unchecked',...r,...checked[i]}));
-  }else rows=await api('sweep?id='+encodeURIComponent(sweepKey));
+  }else rows=await api('sweep?id='+encodeURIComponent(sweepKey)+'&part='+encodeURIComponent(sweepView));
   if(ticket!==loadingSweep||!$('#directory'))return;
-  sweepRows=rows.filter(r=>isUN(r)===(sweepView==='UN directory'));
+  sweepRows=rows.filter(r=>sweepView==='By group'||(sweepView==='Portals'?r.extra:sweepView==='UN directory'?isUN(r):!isUN(r)&&!r.extra));
+  if(sweepView==='By group')for(const r of sweepRows)r.section=channelFor(r);
   const groups=[...new Set(sweepRows.map(r=>r.section||r.office))].sort();
+  if(!groups.includes(coverageGroup))coverageGroup='';
   $('#groups').innerHTML='<option value="">All groups</option>'+opt(groups,coverageGroup);
   const boards=sweepRows.filter(r=>['Notice board','Mixed calls'].includes(r.role));
   const reviewed=r=>r.status.startsWith('Checked');
@@ -499,6 +547,14 @@ async function loadSources(){
   $('#summary').innerHTML=`<p>${sweepRows.filter(r=>r.checked_at).length} attempted out of ${sweepRows.length} · ${sweepRows.filter(reviewed).length} reviewed${boards.length?`<br>${boards.filter(reviewed).length} of ${boards.length} notice boards and mixed calls reviewed`:''}</p>
   <div class="counts">${['With matches','No fit','Login required','Inaccessible','Inactive','Unchecked'].map((s,i)=>button('bucket',`<b>${counts[i]}</b>${s}`,'',outcomes[i]===status?'picked':'',`data-scope="${outcomes[i]}"`)).join('')}</div>
   ${button('bucket',`${sweepRows.filter(flag).length} possible matches to review`,'Search','textlink',`data-scope="Possible matches"`)}`;
+  if(sweepView==='By group'){
+    $('#summary').innerHTML+='<details class="groupAudit" open><summary>Reviewed by group</summary>'+groups.map(g=>{
+      const subset=sweepRows.filter(r=>r.section===g);
+      const n=subset.filter(reviewed).length;
+      return button('group-coverage',`<span>${html(g)}</span><b>${n} / ${subset.length}</b>`,'','',`data-group="${html(g)}"`);
+    }).join('')+'</details>';
+  }
+  if(!sweepRows.length&&sweepView==='Portals')$('#summary').innerHTML='<p>This run predates the expanded daily queue.</p>';
   listSources();
 }
 function listSources(){
@@ -516,7 +572,7 @@ function report(){
  if(!sweepRows.length)return message('Wait for the sources to load.');
  const data=sweepRows.map(r=>Object.fromEntries(['id','agency','office','role','url','status','checked_at','evidence','notices'].map(k=>[k,r[k]])));
  const file=data.map(row=>JSON.stringify(row)).join('\n')+'\n';
- const a=document.createElement('a');a.download=(sweepView==='UN directory'?'UN-checks-':'other-sources-')+sweepKey.replace(/[^0-9T-]/g,'')+'.jsonl';
+ const a=document.createElement('a');a.download=(sweepView==='UN directory'?'UN-checks-':sweepView==='By group'?'all-sources-':sweepView==='Portals'?'portals-':'other-sources-')+sweepKey.replace(/[^0-9T-]/g,'')+'.jsonl';
  a.href=URL.createObjectURL(new Blob([file],{type:'application/x-ndjson'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 function sheet(title,body){
@@ -546,7 +602,8 @@ function detail(j){
   ${j.selection?`<h4>How the buyer selects</h4><p>${html(j.selection)}</p>`:''}
   ${j.eligibility?`<h4>Can we compete?</h4><p>${html(j.eligibility)}</p>`:''}
   <div class="prelim">${metrics(j)}${plan(j).basis?`<p>${html(plan(j).basis)}</p>`:''}</div>
-  <dl>${[['Fee or budget',j.fee],['Review',j.fit],['Reference',j.reference],['Discovered',short(j.found)],['Deadline',j.due?short(j.due)+(j.time?' · '+j.time+' Vila':''):''],['Sent',short(j.sent)],['Follow up',short(j.follow)],['Source',j.source]].map(([k,v])=>v?`<dt>${k}</dt><dd>${html(v)}</dd>`:'').join('')}</dl>
+  <dl>${[['Fee or budget',j.fee],['Review',j.fit],['Reference',j.reference],['Discovered',short(j.found)],['Deadline',j.due?short(j.due)+(j.time?' · '+j.time+' Vila':''):''],['Sent',short(j.sent)],['Follow up',short(j.follow)],['Found via',originOf(j).name+(originOf(j).inferred?' · From link':'')],['Source group',originOf(j).family],['Report / source',j.source],['Received',money(j)]].map(([k,v])=>v?`<dt>${k}</dt><dd>${html(v)}</dd>`:'').join('')}</dl>
+  ${j.stage==='Won'&&!money(j)?button('edit','Record revenue','Pencil','light'):''}
   ${j.notes?`<h4>Notes</h4><p>${html(j.notes)}</p>`:''}
   <div class="line refs">${link(j.url,j.url.startsWith('mailto:')?'Email route':j.source==='We Work Remotely'?'We Work Remotely':'View brief')}${link(j.receipt,'Submission record')}</div>
   ${j.history.length>1?`<details><summary>Activity</summary>${j.history.map(x=>`<p>${short(x.date)} · ${html(x.stage)}</p>`).join('')}</details>`:''}
@@ -565,6 +622,7 @@ function edit(j={},stage){
     <div class="pair">${select('Stage','stage',stages,current)}${select('Category','category',kinds)}</div>
     <div id="sentFields" ${sent({stage:current})?'':'hidden'}><div class="pair">${field('Submitted on','sent','','date',`max="${today()}"`)}${field('Follow up','follow','','date')}</div>
     ${field('Receipt or sent link','receipt','https://','url')}${field('Shared submission ID','group','Optional · for bundled pitches')}</div>
+    <div id="revenueFields" ${current==='Won'?'':'hidden'}><div class="pair">${field('Revenue received','revenue','Actual amount','text','inputmode="decimal" maxlength="14"')}${field('Currency','currency','VUV, AUD, USD','text','maxlength="3" autocapitalize="characters"')}</div><p>Enter the total received for this job. Leave blank if unknown.</p></div>
     ${field('Buyer','buyer','Organisation or client','text','required maxlength="220"')}${field('Opportunity','title','Project or role','text','required maxlength="400"')}
     ${text('Next step','next',2)}${field('Fee or budget','fee','Published fee, proposed rate or sent quote')}
     ${field('Estimated bid','bid','e.g. USD 950')}
@@ -574,7 +632,9 @@ function edit(j={},stage){
     <div class="pair">${select('Review','fit',fits)}${field('Region','region','e.g. Vanuatu')}</div>
     ${text('How the buyer selects','selection',2)}${text('Eligibility and competitive fit','eligibility',2)}
     ${text('Notes','notes',4)}${field('Brief or email link','url','https:// or mailto:','url')}
-    ${field('Source','source','Manual')}${field('Buyer reference','reference','Tender ID, if known')}
+    ${field('Discovery source','discovery',j.id?originOf(j).name:'Portal or board that first surfaced the lead','text','maxlength="160"')}
+    <label>Source group<select name="channel"><option value="">Auto · ${html(originOf({...j,channel:''}).family)}</option>${opt(families,j.channel)}</select></label>
+    ${field('Report or source','source','Manual')}${field('Buyer reference','reference','Tender ID, if known')}
     ${field('Discovered on','found','','date',`max="${today()}" required`)}
     ${j.id?button('delete','Delete lead','Trash2','danger'):''}
     <div class="formfoot">${button('close','Cancel')}<button class="primary">${stage?'Record submission':j.id?'Save changes':'Add lead'}</button></div></form>`);
@@ -608,6 +668,10 @@ async function handleAction(el){
   const j=state.signedIn&&job();
   switch(action){
     case 'reveal':{const input=el.previousElementSibling,on=input.type==='password';input.type=on?'text':'password';el.innerHTML=icon(on?'EyeOff':'Eye');el.setAttribute('aria-label',on?'Hide password':'Show password');el.title=el.getAttribute('aria-label');break}
+    case 'origin-mode':leaderboardMode=el.dataset.mode;sourceLimit=leaderboardMode==='Group'?families.length:6;refreshPerformance();break;
+    case 'origin-more':sourceLimit=Infinity;refreshPerformance();break;
+    case 'origin-list':sourceDetails(sourceRows[Number(el.dataset.index)]);break;
+    case 'performance':go(3);$('#performance').scrollIntoView({block:'start'});break;
     case 'home':go(0);break;
     case 'nav':go(Number(el.dataset.tab));break;
     case 'day':reset(0);date=el.dataset.date;scope='All leads';sort='Newest';render();window.scrollTo(0,0);break;
@@ -656,7 +720,8 @@ async function handleAction(el){
       break;
     }
     case 'srcview':sweepView=el.dataset.scope;if(sweepKey.startsWith('manual:'))sweepKey='';status=q=coverageGroup='';visible=24;render();break;
-    case 'coverage':sweepView='UN directory';sweepKey='';go(4);break;
+    case 'group-coverage':coverageGroup=el.dataset.group;$('#groups').value=coverageGroup;$('#coverage').value=status='';$('#dirquery').value=q='';visible=24;listSources();$('#groups').scrollIntoView({block:'center'});break;
+    case 'coverage':sweepView='By group';sweepKey='';go(4);break;
     case 'bucket':status=status===el.dataset.scope?'':el.dataset.scope;$('#coverage').value=status;visible=24;listSources();break;
     case 'report':report();break;
     case 'sources':sweepView='Feeds';go(4);break;
@@ -675,7 +740,7 @@ async function handleAction(el){
     case 'delete':sheet('Delete lead?',`<p>This removes ${html(j.title)} and its activity from the workspace.</p><div class="formfoot">${button('close','Cancel')}${button('confirm-delete','Delete permanently','Trash2','danger')}</div>`);break;
     case 'confirm-delete':await api('delete',{job:j});modal.close();await refresh();message('Lead deleted');break;
     case 'scan':{
-      if(running()){sweepKey='';sweepView='UN directory';go(4);break}
+      if(running()){sweepKey='';sweepView='By group';go(4);break}
       el.classList.add('spin');message('Starting full scan…');
       const s=await api('scan',{});sweepKey=s.sweep.id;
       await refresh();
@@ -685,9 +750,9 @@ async function handleAction(el){
     case 'password':sheet('Change password',`<form id="password"><p>Use at least 10 characters. Other devices will be signed out.</p>${passInput('Current password','password')}${passInput('New password','next','new-password')}${passInput('Confirm new password','confirm','new-password')}<button class="primary">Update password</button></form>`);break;
     case 'logout':await api('logout',{});signOutLocal();await refresh();break;
     case 'export':download('leads',JSON.stringify(state.jobs,null,2));break;
-    case 'sample':download('example',JSON.stringify([{buyer:'Example studio',title:'Annual report',found:today(),source:'Pacific Jobs Scan',category:'Tender',selection:'Explain the selection process.',eligibility:'Record lead eligibility and comparable work.',region:'Vanuatu',fit:'Check fit',stage:'New',due:'',time:'',fee:'',notes:'Confirm terms.',url:''}],null,2));break;
+    case 'sample':download('example',JSON.stringify([{buyer:'Example studio',title:'Annual report',found:today(),source:'Pacific Jobs Scan',discovery:'SPREP',channel:'SPREP',category:'Tender',selection:'Explain the selection process.',eligibility:'Record lead eligibility and comparable work.',region:'Vanuatu',fit:'Check fit',stage:'New',due:'',time:'',fee:'',notes:'Confirm terms.',url:''}],null,2));break;
     case 'csv':{
-      const keys=['buyer','title','category','stage','shelved','fit','region','fee','bid','effort','window','basis','dueNote','found','due','time','sent','follow','source','url','next','selection','eligibility','notes','receipt','reference','group'];
+      const keys=['buyer','title','category','stage','shelved','fit','region','fee','bid','effort','window','basis','dueNote','found','due','time','sent','follow','source','discovery','channel','revenue','currency','url','next','selection','eligibility','notes','receipt','reference','group'];
       const cell=v=>'"'+String(v||'').replace(/^\s*[=+\-@]/,"'$&").replaceAll('"','""')+'"';
       download('leads','\ufeff'+[keys.join(','),...state.jobs.map(j=>keys.map(k=>cell(j[k]||({bid:plan(j).label==='Est. bid'?plan(j).value:'',effort:plan(j).effort,window:plan(j).windowText,basis:plan(j).basis,dueNote:j.due?'':plan(j).deadline})[k])).join(','))].join('\r\n'),'text/csv');break;
     }
@@ -744,10 +809,16 @@ document.addEventListener('change',e=>{
     $('#newSort').focus({preventScroll:true});
   }
   if(el.id==='range'){range=el.value;render()}
+  if(el.id==='performanceScope'){scopePerformance=el.value;refreshPerformance()}
+  if(el.id==='originSort'){sourceSort=el.value;refreshPerformance()}
   if(el.id==='coverage'){status=el.value;visible=24;listSources()}
   if(el.id==='sweep'){sweepKey=el.value;coverageGroup=status=q='';visible=24;render()}
   if(el.id==='groups'){coverageGroup=el.value;visible=24;listSources()}
-  if(el.name==='stage')$('#sentFields').hidden=!sent({stage:el.value});
+  if(el.name==='stage'){$('#sentFields').hidden=!sent({stage:el.value});$('#revenueFields').hidden=el.value!=='Won'}
+  if(['url','discovery','source'].includes(el.name)&&el.form?.id==='edit'){
+    const data=Object.fromEntries(new FormData(el.form));
+    el.form.elements.channel.options[0].textContent='Auto · '+originOf({...data,channel:''}).family;
+  }
 });
 modal.addEventListener('close',()=>{if(!modal.open)modal.innerHTML=''});
 window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#key='))boot()});
