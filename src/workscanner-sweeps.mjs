@@ -1,4 +1,5 @@
 import {inspect} from './workscanner-pages.mjs';
+import {marketplace} from './workscanner-intake.mjs';
 import {screen,labels,totals,safeUrl} from './workscanner-screen.mjs';
 import {registryDigest} from './workscanner-trust.mjs';
 import {vila} from './workscanner-feeds.mjs';
@@ -99,6 +100,7 @@ export class Sweeps{
      else{hosts.add(host);batch.push({src,host})}
    }
    const done=await Promise.all(batch.map(async({src,host})=>{
+     if(!un(src.id)&&marketplace(src))return {src,result:{...screen(src,null),evidence:'Freelance marketplace excluded from tender scans. No listing checked.'}};
      if(q.paused.includes(host))return {src,result:{...screen(src,null),evidence:'Earlier request to this host was rate limited. Left unchecked.'}};
      const {limited,result}=await inspect(src);if(limited)q.paused.push(host);
      return {src,result};

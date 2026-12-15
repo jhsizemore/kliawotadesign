@@ -32,8 +32,11 @@ const standardSorts=['Newest','Deadline','Buyer'];
 const reviewSorts=['Newest','Best fit','Deadline','Least effort','Buyer','Category'];
 const reviewing=()=>tab===0&&scope==='New';
 const sortKey='workscanner.newOrder';
+const tenderKey='workscanner.tendersOnly';
+let tendersOnly=false;
 let reviewSort='Newest';
 try{
+  tendersOnly=localStorage.getItem(tenderKey)==='yes';
   const saved=localStorage.getItem(sortKey);
   if(reviewSorts.includes(saved))reviewSort=saved;
 }catch{}
@@ -197,13 +200,23 @@ async function moveAside(rows,aside){
   render();
   message(aside?'Saved in Daily scan → Set aside':rows.length===1?'Returned to '+destination(item):rows.length+' items reactivated');
 }
+// Earlier supplier calls were tagged by discipline. Recognize documented EOIs
+// without recategorizing those records or changing a user's review decisions.
+function tenderRoute(j){
+  const eoi=/\b(?:EOI|REOI|supplier call|expressions? of interest)\b/i.test([j.source,j.next,j.reference,j.title].join(' '));
+  if(j.category!=='Tender'&&!eoi)return '';
+  if(/\b(?:roster|pre[ -]?qualified pool|supplier pool|by assignment|per assignment|call[- ]off|framework agreement)\b/i.test([j.title,j.window,j.selection].join(' ')))return 'Supplier pool';
+  return eoi?'EOI':'Tender';
+}
 function card(j){
   const due=sent(j)?dueText(j):'';
   const decide=!j.shelved&&j.stage==='New';
+  const route=decide?tenderRoute(j):'';
   return `<article class="card${j.shelved?' parked':decide?' reviewCard':''}" data-id="${j.id}">
    <button class="open" data-do="detail">${badgeIcon(j)}<span class="desc">
    <span class="buyer">${html(j.buyer)}</span><strong>${html(j.title)}</strong>
-   <span class="bits"><span>${html(j.category)}</span>${j.region?`<span>${html(j.region)}</span>`:''}</span>
+   <span class="bits"><span>${html(route||j.category)}</span>${j.region?`<span>${html(j.region)}</span>`:''}</span>
+   ${route&&j.selection?`<span class="next">${html(j.selection)}</span>`:''}
    ${j.stage==='Pursuing'&&j.next?`<span class="next">${html(j.next)}</span>`:''}
    </span><span class="aside">${badge(j)}${due?`<span class="due ${j.follow&&j.follow<=today()?'urgent':''}">${icon('Clock3',14)}${html(due)}</span>`:''}</span>${metrics(j)}</button>
    ${j.shelved?`<div class="parkActions"><small>${html(j.stage)} · Set aside ${short(j.shelved)}</small>${button('restore','<span>Reactivate</span>','Undo2','light')}</div>`:decide?`<div class="reviewActions" role="group" aria-label="Review ${html(j.title)}">
@@ -219,7 +232,7 @@ function agenda(full=false){
   const last=state.scans[0];
   return `<aside><section class="panel agenda"><h3>${icon('CalendarClock',20)} Coming up</h3>
     ${list.map(j=>`<button class="event" data-id="${j.id}" data-do="detail"><span class="cal ${j.day<=today()?'hot':''}"><b>${Number(j.day.slice(-2))}</b>${when(j.day,{month:'short'})}</span><span><strong>${html(j.buyer)}</strong><small>${sent(j)?'Follow up · ':j.time?j.time+' Vila · ':''}${html(j.title)}</small></span>${icon('ChevronRight',16)}</button>`).join('')||'<p>No upcoming dates.</p>'}
-    </section><section class="panel run"><h3>${icon('Radar',20)} Feed activity</h3>${last?`<p>Last run ${stamp(last.at)} · Port Vila</p>${last.report.map(r=>`<div><span>${html(r.name)}</span><b class="${r.error?'urgent':''}">${r.error?'Unavailable':r.added+' new'}</b></div>`).join('')}`:'<p>The first feed scan is pending.</p>'}
+    </section><section class="panel run"><h3>${icon('Radar',20)} Feed activity</h3>${last?`<p>Last run ${stamp(last.at)} · Port Vila</p>${last.report.map(r=>`<div><span>${html(r.name)}</span><b class="${r.error?'urgent':''}">${r.error?'Unavailable':r.candidates!=null?r.candidates+' flagged':r.added+' new'}</b></div>`).join('')}`:'<p>The first feed scan is pending.</p>'}
     ${button('sources','View sources','ArrowRight','textlink')}</section></aside>`;
 }
 function work(root){
@@ -263,21 +276,26 @@ function bestFit(j,at){
   const speculative=['Competition','Proposal'].includes(j.category)||/prize only|unpaid|no guaranteed (?:fee|pay)/i.test(j.fee);
   const budget=/\d/.test(j.fee)&&!/unconfirmed|unknown|proposed|estimated|entry fee|undisclosed/i.test(j.fee);
   const days=workdays(j);
-  return (design?24:0)+(local?22:pacific?14:0)+(j.url?6:0)
+  const route=tenderRoute(j);
+  return (route==='Supplier pool'?42:route?90:0)+(design?24:0)+(local?22:pacific?14:0)+(j.url?6:0)
     +(j.fit==='Ready'?20:j.fit==='Needs approval'?-6:0)
     +(speculative?-30:budget?18+budgetFit(j,days):0)+(days<=1?10:days<=3?7:days<=5?4:0);
 }
-function reviewHeader(heading){
-  return `<div class="reviewOrder">${heading}<label>${icon('ArrowDownUp',16)}<span>Sort by</span>
+function reviewHeader(count){
+  return `<div class="reviewOrder">
+    ${button('tenders',`<span>Tenders only</span><b>${count}</b>`,tendersOnly?'Check':'FileText','tenderToggle',`aria-pressed="${tendersOnly}"`)}
+    <label>${icon('ArrowDownUp',16)}<span>Sort by</span>
     <select id="newSort" aria-label="Sort new opportunities by">${opt(reviewSorts,sort)}</select></label></div>
-    ${sort==='Best fit'?'<p class="orderHint">Paid design work, Pacific briefs and short, ready projects rank higher. Closed leads come last.</p>':''}`;
+    ${sort==='Best fit'?'<p class="orderHint">Favors open project tenders, design work and Pacific briefs. Supplier pools offer no guaranteed work.</p>':''}`;
 }
 function results(){
   const viewingAside=tab===0&&scope==='Set aside';
   let a=viewingAside?state.jobs.filter(j=>j.shelved):activeJobs().filter(j=>tab===0?(scope==='All leads'||j.stage===scope):tab===1?j.stage==='Pursuing'&&(scope==='All'||scope===j.fit):sent(j)&&(scope==='All'||j.stage===scope||scope==='Awaiting'&&j.stage==='Submitted'||scope==='Follow up'&&j.stage==='Submitted'&&j.follow));
   const key=tab===2?'sent':'found';
   const active=[kind,date&&short(date),filterFit].filter(Boolean);
-  a=a.filter(j=>(!date||j[key]===date)&&(!kind||j.category===kind)&&(!filterFit||j.fit===filterFit)&&(!q||[j.title,j.buyer,j.notes,j.region,j.source,j.reference,j.next,j.category,j.fee,j.stage].join(' ').toLowerCase().includes(q.toLowerCase())));
+  a=a.filter(j=>(!date||j[key]===date)&&(!kind||j.category===kind)&&(!filterFit||j.fit===filterFit)&&(!q||[j.title,j.buyer,j.notes,j.region,j.source,j.reference,j.next,j.selection,j.eligibility,j.category,j.fee,j.stage].join(' ').toLowerCase().includes(q.toLowerCase())));
+  const tenders=reviewing()?a.filter(tenderRoute):[];
+  if(reviewing()&&tendersOnly)a=tenders;
   const order=scope==='Follow up'?'Deadline':sort;
   const byDate=j=>(sent(j)?j.follow:j.due)||'9999-12-31';
   const deadline=(a,b)=>byDate(a).localeCompare(byDate(b))||(a.time||'24').localeCompare(b.time||'24');
@@ -303,13 +321,14 @@ function results(){
       if(prev)out+='</div>';
       const label=k==='9999-12-31'?'No date set':/^\d{4}-/.test(k)?`${dayText(k)}${k===today()||k===offset(-1)?' · '+short(k):''}`:k;
       const heading=`<h2>${html(label)}<span>${counts.get(k)}</span></h2>`;
-      out+=`<div class="group">${reviewing()&&!prev?reviewHeader(heading):heading}`;
+      out+=`<div class="group">${heading}`;
       prev=k;
     }
     out+=card(j);
   }
   $('#results').innerHTML=(viewingAside?shelfHeading(a,!!(active.length||q)):'')+(active.length?button('clear',active.map(html).join(' · '),'X','clear'):'')+
-    (out?out+'</div>':(reviewing()?reviewHeader(''):'')+note(q||active.length?'No matches':viewingAside?'Nothing set aside':'Nothing here yet',q||active.length?'Try another search or clear the filters.':viewingAside?'Open a lead and tap Set aside to save it here.':'Add a lead or update an opportunity’s status.'))+
+    (reviewing()?reviewHeader(tenders.length):'')+
+    (out?out+'</div>':reviewing()&&tendersOnly?note('No matching tenders','Clear your search or switch off Tenders only to see other leads.'):note(q||active.length?'No matches':viewingAside?'Nothing set aside':'Nothing here yet',q||active.length?'Try another search or clear the filters.':viewingAside?'Open a lead and tap Set aside to save it here.':'Add a lead or update an opportunity’s status.'))+
     (a.length>visible?button('more',`Show more · ${a.length-visible} remaining`,'ChevronDown','light more'):'');
 }
 const rankings=[
@@ -445,8 +464,8 @@ function sources(root){
  <p>441 UN entries, ${current?.other?.total??(current?.total?current.total-441:0)} other pages and 3 feeds. Possible matches need review before entering the job list.</p>
  ${current?`<strong>${current.finished?'Latest run':'In progress'} · ${stamp(current.id)}</strong><small>${sumRun(current)} · feeds separate</small>`:''}</section>
  <div class="modes sourceTabs">${views.map(s=>button('srcview',s,'',s===sweepView?'chosen':'',`data-scope="${s}"`)).join('')}</div>`+
- (feeds?`<div class="charts"><section class="panel"><h3>Job feeds</h3><p>Recent creative listings from Vanuatu and worldwide remote roles. These go straight to Check fit.</p>
- ${last?last.report.map(r=>`<div class="feed">${link(r.url,r.name)}<small>${r.error?html(r.error):`${r.checked} listings read · ${r.added} new · ${r.duplicates} repeats`}</small></div>`).join(''):'<p>No runs yet.</p>'}
+ (feeds?`<div class="charts"><section class="panel"><h3>Job feeds</h3><p>Feeds flag possible tenders for review. Only a verified buyer notice with a deadline, selection process and eligibility check can enter the inbox automatically.</p>
+ ${last?last.report.map(r=>`<div class="feed">${link(r.url,r.name)}<small>${r.error?html(r.error):`${r.checked} listings read · ${r.candidates!=null?r.candidates+' possible tenders':r.added+' new · '+r.duplicates+' repeats'}`}</small></div>`).join(''):'<p>No runs yet.</p>'}
  </section><section class="panel"><h3>Feed history</h3><div class="logs">${state.scans.map(s=>`<div><span>${stamp(s.at)}</span><small>${s.report.filter(r=>!r.error).length}/3 feeds · ${s.report.reduce((n,r)=>n+(r.added||0),0)} new</small></div>`).join('')||'<p>No runs yet.</p>'}</div></section>
  <section class="panel span"><h3>More research</h3><p>Import new leads from saved reports. Matching leads keep their status and notes.</p>${button('import','Import leads','Upload')}</section></div>`:
  `<section class="panel dir">
@@ -524,6 +543,8 @@ function detail(j){
   <h2>${html(j.title)}</h2><div class="line">${badge(j)}<span class="due">${html(dueText(j))}</span></div>
   ${j.shelved?`<p class="notice">Set aside ${short(j.shelved)}. Reactivate to return to ${destination(j)}.</p>`:button('shelve','Set aside','Archive','asideLink')}
   ${j.next?`<section class="focus"><h4>Next step</h4><p>${html(j.next)}</p></section>`:''}
+  ${j.selection?`<h4>How the buyer selects</h4><p>${html(j.selection)}</p>`:''}
+  ${j.eligibility?`<h4>Can we compete?</h4><p>${html(j.eligibility)}</p>`:''}
   <div class="prelim">${metrics(j)}${plan(j).basis?`<p>${html(plan(j).basis)}</p>`:''}</div>
   <dl>${[['Fee or budget',j.fee],['Review',j.fit],['Reference',j.reference],['Discovered',short(j.found)],['Deadline',j.due?short(j.due)+(j.time?' · '+j.time+' Vila':''):''],['Sent',short(j.sent)],['Follow up',short(j.follow)],['Source',j.source]].map(([k,v])=>v?`<dt>${k}</dt><dd>${html(v)}</dd>`:'').join('')}</dl>
   ${j.notes?`<h4>Notes</h4><p>${html(j.notes)}</p>`:''}
@@ -551,6 +572,7 @@ function edit(j={},stage){
     ${text('Estimate basis','basis',2)}${field('Timing if no exact deadline','dueNote','Rolling, approximate or open pitch')}
     <div class="pair">${field('Deadline','due','','date')}${field('Time in Vila','time','','time')}</div>
     <div class="pair">${select('Review','fit',fits)}${field('Region','region','e.g. Vanuatu')}</div>
+    ${text('How the buyer selects','selection',2)}${text('Eligibility and competitive fit','eligibility',2)}
     ${text('Notes','notes',4)}${field('Brief or email link','url','https:// or mailto:','url')}
     ${field('Source','source','Manual')}${field('Buyer reference','reference','Tender ID, if known')}
     ${field('Discovered on','found','','date',`max="${today()}" required`)}
@@ -561,7 +583,7 @@ function edit(j={},stage){
   form.elements.sent.value||=today();
 }
 function upload(audit=false){
-  sheet(audit?'Import UN audit':'Import leads',`<form id="${audit?'audit':'import'}"><p>${audit?'Select checks.jsonl from a dated sweep. Each upload is kept separately.':'Select a JSON array of opportunities. Each needs a buyer and title. Duplicates are skipped and existing notes are kept.'}</p>
+  sheet(audit?'Import UN audit':'Import leads',`<form id="${audit?'audit':'import'}"><p>${audit?'Select checks.jsonl from a dated sweep. Each upload is kept separately.':'Select a JSON array of opportunities. Each needs a buyer and title. Marketplace listings and duplicates are skipped and existing notes are kept.'}</p>
     <label>File<input type="file" name="file" accept="${audit?'.jsonl,.txt':'.json,application/json'}" required></label>
     ${audit?'':button('sample','Download example','Download')}
     <button class="primary">Import</button></form>`);
@@ -597,6 +619,10 @@ async function handleAction(el){
     case 'settings':settings();break;
     case 'agenda':sheet('Deadlines & follow-ups',agenda(true));break;
     case 'filters':filters();break;
+    case 'tenders':
+      tendersOnly=!tendersOnly;
+      try{localStorage.setItem(tenderKey,tendersOnly?'yes':'no')}catch{}
+      visible=24;results();$('.tenderToggle').focus({preventScroll:true});break;
     case 'scope':{
       const next=el.dataset.scope;
       if((scope==='Set aside')!==(next==='Set aside')){q=date=filterFit=kind='';sort='Newest'}
@@ -659,9 +685,9 @@ async function handleAction(el){
     case 'password':sheet('Change password',`<form id="password"><p>Use at least 10 characters. Other devices will be signed out.</p>${passInput('Current password','password')}${passInput('New password','next','new-password')}${passInput('Confirm new password','confirm','new-password')}<button class="primary">Update password</button></form>`);break;
     case 'logout':await api('logout',{});signOutLocal();await refresh();break;
     case 'export':download('leads',JSON.stringify(state.jobs,null,2));break;
-    case 'sample':download('example',JSON.stringify([{buyer:'Example studio',title:'Annual report',found:today(),source:'Pacific Jobs Scan',category:'Design',region:'Vanuatu',fit:'Check fit',stage:'New',due:'',time:'',fee:'',notes:'Confirm terms.',url:''}],null,2));break;
+    case 'sample':download('example',JSON.stringify([{buyer:'Example studio',title:'Annual report',found:today(),source:'Pacific Jobs Scan',category:'Tender',selection:'Explain the selection process.',eligibility:'Record lead eligibility and comparable work.',region:'Vanuatu',fit:'Check fit',stage:'New',due:'',time:'',fee:'',notes:'Confirm terms.',url:''}],null,2));break;
     case 'csv':{
-      const keys=['buyer','title','category','stage','shelved','fit','region','fee','bid','effort','window','basis','dueNote','found','due','time','sent','follow','source','url','next','notes','receipt','reference','group'];
+      const keys=['buyer','title','category','stage','shelved','fit','region','fee','bid','effort','window','basis','dueNote','found','due','time','sent','follow','source','url','next','selection','eligibility','notes','receipt','reference','group'];
       const cell=v=>'"'+String(v||'').replace(/^\s*[=+\-@]/,"'$&").replaceAll('"','""')+'"';
       download('leads','\ufeff'+[keys.join(','),...state.jobs.map(j=>keys.map(k=>cell(j[k]||({bid:plan(j).label==='Est. bid'?plan(j).value:'',effort:plan(j).effort,window:plan(j).windowText,basis:plan(j).basis,dueNote:j.due?'':plan(j).deadline})[k])).join(','))].join('\r\n'),'text/csv');break;
     }
@@ -686,7 +712,7 @@ async function handleForm(f){
       const rows=raw.trim().split(/\r?\n/).map(line=>JSON.parse(line));
       auditId=(await api('audit-import',{rows})).id;sweepKey='manual:'+auditId;message('Audit imported');
     }else{
-      const result=await api('import',{jobs:JSON.parse(raw)});message(`${result.added} added · ${result.duplicates} duplicates skipped`);
+      const result=await api('import',{jobs:JSON.parse(raw)});message(`${result.added} added · ${result.duplicates} duplicates${result.skipped?.marketplace?' · '+result.skipped.marketplace+' marketplace listings excluded':''}`);
     }
     modal.close();await refresh();
   }

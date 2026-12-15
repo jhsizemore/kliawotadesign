@@ -4,6 +4,7 @@ import { portalDigest } from './workscanner-index.mjs';
 import { countryDigest } from './workscanner-countries.mjs';
 import { setupDigest } from './workscanner-setup.mjs';
 import { feeds, collect, vila } from './workscanner-feeds.mjs';
+import {marketplace,tenderIssue} from './workscanner-intake.mjs';
 
 const ROOT='/workscanner';
 const secureHeaders={
@@ -58,7 +59,7 @@ const categories=['Design','Editorial','Tender','Job','Proposal','Competition','
 const fit=['Check fit','Ready','Needs approval','On hold','Excluded'];
 const done=s=>['Submitted','Won','Lost'].includes(s);
 const scoreKeys=['applyScore','researchScore','wildScore'];
-const fields={shelved:10,applyScore:3,researchScore:3,wildScore:3,buyer:220,title:400,category:30,fit:24,region:100,stage:16,fee:300,bid:110,effort:80,window:120,dueNote:90,basis:650,source:160,url:1600,receipt:1600,reference:150,notes:6500,next:500,found:10,due:10,time:5,sent:10,follow:10,group:150};
+const fields={selection:650,eligibility:650,shelved:10,applyScore:3,researchScore:3,wildScore:3,buyer:220,title:400,category:30,fit:24,region:100,stage:16,fee:300,bid:110,effort:80,window:120,dueNote:90,basis:650,source:160,url:1600,receipt:1600,reference:150,notes:6500,next:500,found:10,due:10,time:5,sent:10,follow:10,group:150};
 function validUrl(s,mail=false){
   try{const u=new URL(s);return !u.username && !u.password && (['http:','https:'].includes(u.protocol)||(mail && u.protocol==='mailto:')) && !/[\r\n]/.test(s)}
   catch{return false}
@@ -116,14 +117,20 @@ export class Workscanner {
   ingest(list,restricted=false){
     check(Array.isArray(list)&&list.length<=600,'Use a JSON array of up to 600 leads.');
     const seen=new Set(this.jobs().flatMap(keys));
-    let added=0;
+    let added=0,duplicates=0;
+    const skipped={marketplace:0,unreviewed:0,closed:0};
     for(const o of list){
+      if(marketplace(o||{})){skipped.marketplace++;continue}
       const j=clean(restricted?{...o,stage:'New',fit:'Check fit',receipt:'',shelved:'',applyScore:'',researchScore:'',wildScore:''}:o);
       const k=keys(j);
-      if(k.some(x=>seen.has(x)))continue;
+      if(k.some(x=>seen.has(x))){duplicates++;continue}
+      if(restricted){
+        const issue=tenderIssue(j);
+        if(issue){skipped[issue]++;continue}
+      }
       this.save(j);k.forEach(x=>seen.add(x));added++;
     }
-    return {added,duplicates:list.length-added};
+    return {added,duplicates,skipped};
   }
   async schedule(){
     let next=Date.parse(vila()+'T08:00:00+11:00');
@@ -148,8 +155,9 @@ export class Workscanner {
         if(result.status!=='fulfilled')return {name,url,error:String(result.reason.message).slice(0,100)};
         try{
           const {leads,checked}=result.value;
-          const counts=this.store.transactionSync(()=>this.ingest(leads,true));
-          return {name,url,checked,...counts};
+          // Feeds surface possible tender notices for the morning review only.
+          // They cannot establish eligibility or the buyer's assessment process.
+          return {name,url,checked,added:0,duplicates:0,candidates:leads.length};
         }catch{return {name,url,error:'Cannot import listings'}}
       });
       this.sql.exec('INSERT INTO scans VALUES (?,?)',at,JSON.stringify(report));
@@ -331,6 +339,7 @@ export class Workscanner {
         return reply({ok:true});
       }
       const job=clean(b.job,old);
+      check(!marketplace(job),'Marketplace listings are excluded. Use the buyer’s tender notice.');
       const unique=keys(job);
       check(!this.jobs().some(j=>j.id!==job.id&&keys(j).some(k=>unique.includes(k))),'That opportunity already exists.',409);
       this.save(job);

@@ -34,10 +34,11 @@ export function parseFeed(i,text,now=Date.now()){
     }else title=title.replace(/\s+[-–]\s+(Port Vila|Efate|Vanuatu|Luganville|Tanna|Santo)(,.*)?$/i,'');
     if(!/graphic|brand(?:ing)?|communicat|visual|illustrat|publication|copywrit|editorial|animation|motion (?:graphic|design)|marketing|multimedia|digital (?:design|content)|social media|layout|content (?:design|creator|writer)|creative (?:director|designer)|web design|infographic|videograph|art director|packaging design|print design|designer graphique|graphiste/i.test(title)) continue;
     if(/engineering|electrical|telecommunications|architectural|software developer|civil engineer/i.test(title))continue;
+    if(!/\b(?:RFP|RFQ|RFT|REOI|EOI|ITB|tenders?|requests? for (?:proposals?|quotations?|bids?|tenders?)|expressions? of interest|invitation to bid|call for (?:proposals|interest|consultants)|appel d['’]offres|manifestation d['’]intérêt)\b/i.test(title))continue;
     if(title===title.toUpperCase()) title=title[0]+title.slice(1).toLowerCase();
     const url=new URL(j.url);
     for(const k of [...url.searchParams.keys()])if(k.startsWith('utm_'))url.searchParams.delete(k);
-    leads.push({buyer,title,url:url.href,source:feeds[i][0],found:vila(now),stage:'New',category:'Job',fit:'Check fit',
+    leads.push({buyer,title,url:url.href,source:feeds[i][0],found:vila(now),stage:'New',category:'Tender',fit:'Check fit',
       region:i===2?'Worldwide':'Vanuatu',notes:'Listed '+vila(ts)+(j.type?' · '+j.type:'')+'. Confirm the scope, location, pay, deadline and written application route with the buyer.'});
   }
   return {leads,checked:jobs.length};
