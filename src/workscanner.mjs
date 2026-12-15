@@ -1,6 +1,7 @@
 import { Sweeps } from './workscanner-sweeps.mjs';
 import { reviewDigest } from './workscanner-trust.mjs';
 import { portalDigest } from './workscanner-index.mjs';
+import { countryDigest } from './workscanner-countries.mjs';
 import { setupDigest } from './workscanner-setup.mjs';
 import { feeds, collect, vila } from './workscanner-feeds.mjs';
 
@@ -162,7 +163,7 @@ export class Workscanner {
   async handle(req){
     const action=new URL(req.url).pathname.slice((ROOT+'/api/').length);
     const post=req.method==='POST';
-    check(post||['state','directory','audit','sweep','portals'].includes(action),'Method not allowed.',405);
+    check(post||['state','directory','audit','sweep','portals','countries'].includes(action),'Method not allowed.',405);
     const cookies=Object.fromEntries((req.headers.get('Cookie')||'').split(/;\s*/).map(s=>s.split('=')));
     const [session,device]=await Promise.all([digest(cookies.ws_session||''),digest(cookies.ws_device||'')]);
     let b={};
@@ -227,6 +228,11 @@ export class Workscanner {
     }
     if(action==='review'){
       check(matches(await digest(req.headers.get('X-Review-Key')||''),reviewDigest),'Invalid review credential.',403);
+      if(b.command==='countries'){
+        check(b.data&&Array.isArray(b.data.rows)&&matches(await digest(JSON.stringify(b.data)),countryDigest),'Country edition mismatch.',400);
+        this.put('countryIndex',b.data);
+        return reply({count:b.data.rows.length});
+      }
       if(b.command==='index'){
         check(Array.isArray(b.rows)&&b.rows.length===1870&&matches(await digest(JSON.stringify(b.rows)),portalDigest),'Portal edition mismatch.',400);
         this.put('portalIndex',b.rows);
@@ -251,6 +257,7 @@ export class Workscanner {
     }
     if(action==='sweep')return reply(this.sweeps.rows(new URL(req.url).searchParams.get('id')||''));
     if(action==='portals')return reply(this.get('portalIndex')||[]);
+    if(action==='countries')return reply(this.get('countryIndex')||null);
     if(action==='directory')return reply(this.get('directory'));
     if(action==='audit')return reply(JSON.parse(this.sql.exec('SELECT body FROM audits WHERE id=?',new URL(req.url).searchParams.get('id')||'').toArray()[0]?.body||'[]'));
     if(action==='audit-import'){

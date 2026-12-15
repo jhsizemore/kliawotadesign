@@ -64,3 +64,21 @@ dialog:has(#portalIndex){width:min(640px,100%)}
 #portalIndex .pi-items article{padding-bottom:4px}
 #portalIndex .pi-items details{padding:0;border:none;background:none}
 #portalIndex .pi-items summary{min-height:44px}
+.countryDoors{display:grid;gap:9px;margin:14px 0}
+.countryDoors .portalDoor{margin:0}
+.countryDoors .portalDoor:first-child{background:#0b635b;color:#fff;border-color:#0b635b}
+.countryDoors .portalDoor:first-child small{color:#d7f4e8}
+#portalIndex.wc .pi-head>select{margin-bottom:8px;font-size:16px;font-weight:600;color:var(--accent)}
+#portalIndex.wc .pi-label span{font-size:14px}
+#portalIndex.wc .pi-label b{flex-shrink:0}
+#portalIndex.wc small{display:block;margin-top:4px}
+#portalIndex.wc .wc-note{background:#fff3dd;padding:10px;border-radius:10px;color:#7e4623}
+#portalIndex.wc .pi-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:760px){
+ .countryDoors{grid-template-columns:1fr 1fr}
+ #portalIndex.wc .pi-head{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #portalIndex.wc .pi-head>select,#portalIndex.wc .pi-head>input{grid-column:auto;margin:5px 0 0}
+}
+
+#portalIndex.wc .wc-active{display:none}
+@media(max-width:540px){#portalIndex.wc .wc-active:not(:empty){display:block;font-size:13px;color:var(--accent)}}

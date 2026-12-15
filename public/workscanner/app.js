@@ -1,5 +1,6 @@
 import {paint} from './chart.js';
 import {showPortals} from './portals.js';
+import {showCountries} from './countries.js';
 const app=document.querySelector('#app'),modal=document.querySelector('#sheet'),toast=document.querySelector('#toast');
 const $=s=>document.querySelector(s);
 const html=s=>String(s??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
@@ -357,7 +358,8 @@ function sources(root){
  if(!sweepKey&&keys.length)sweepKey=keys[0].id;
  const views=['UN directory','Other sources','Feeds'];
  root.innerHTML=`<div class="heading"><h1>Sources</h1>${button('scan',running()?'Scanning…':'Scan now','RefreshCw','primary',running()?'disabled':'')}</div>
- <button type="button" data-do="portals" class="portalDoor">${icon('Globe2',23)}<span>Browse portal index<small>1,870 portals · Government, NGOs, cities and specialist boards</small></span>${icon('ArrowUpRight')}</button>
+ <div class="countryDoors"><button type="button" data-do="countries" class="portalDoor">${icon('Globe2',23)}<span>Browse by country<small>English sources · 195 countries and 49 other markets</small></span>${icon('ArrowUpRight')}</button>
+ <button type="button" data-do="portals" class="portalDoor">${icon('Globe2',23)}<span>Browse portal index<small>1,870 portals · Government, NGOs, cities and specialist boards</small></span>${icon('ArrowUpRight')}</button></div>
  <section class="panel scanInfo">
  <h3>${icon('Radar',21)} Daily scan · 8 am Vila</h3>
  <p>441 UN entries, ${current?.other?.total??(current?.total?current.total-441:0)} other pages and 3 feeds. Possible matches need review before entering the job list.</p>
@@ -521,6 +523,16 @@ async function handleAction(el){
     case 'shelve':case 'restore':await moveAside([{id:j.id,rev:j.rev}],action==='shelve');break;
     case 'restore-list':confirmReturn();break;
     case 'restore-confirm':await moveAside(visibleAside,false);break;
+    case 'countries':{
+      sheet('Browse by country','<div id="portalIndex" class="wc"><p>Loading country directory…</p></div>');
+      const panel=$('#portalIndex');
+      const data=await api('countries');
+      if(panel.isConnected&&modal.open&&state.signedIn){
+        if(!data?.rows?.length)panel.textContent='The directory is being updated. Please try again shortly.';
+        else showCountries(panel,data);
+      }
+      break;
+    }
     case 'portals':{
       sheet('Portal index','<div id="portalIndex"><p>Loading portals…</p></div>');
       const panel=$('#portalIndex');
