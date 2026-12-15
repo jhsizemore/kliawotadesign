@@ -2,6 +2,34 @@
 const TAU = Math.PI * 2;
 const PERIOD = 20_000;
 const RADIUS = 224;
+const STRIDE = 832;
+const OFFSET = 54;
+const BEARING = Math.PI/4;
+const FLOW_X = -Math.sin(BEARING), FLOW_Y = Math.cos(BEARING);
+const START_ANGLE = -.87;
+const ECHO_MS = 1150;
+// Each pair specifies an actual beam crossing in milliseconds and distance from
+// the hub. From the moment it is lit, the return follows that patch of terrain.
+const crossings = [
+  [720,131],[1600,168],[3800,155],[4710,194],[6320,170,true],
+  [8030,130],[10050,141],[11830,109],[13190,144],[14860,114,true],
+  [16260,152],[17850,119],[18720,135]
+].map(([at,r,amber])=>{
+  const angle=START_ANGLE+TAU*at/PERIOD;
+  return {at,x:r*Math.cos(angle),y:r*Math.sin(angle),color:amber?'#ffd47c':'#d3ffac'};
+});
+
+function echo(hit,time){
+  const age=(time-hit.at+PERIOD)%PERIOD;
+  if(age>=ECHO_MS)return;
+  const distance=STRIDE*age/PERIOD;
+  const x=hit.x+distance*FLOW_X,y=hit.y+distance*FLOW_Y;
+  const edge=Math.min(1,(RADIUS-Math.hypot(x,y))/14);
+  if(edge<=0)return;
+  const progress=age/ECHO_MS;
+  const opacity=(1-progress*progress)**2*edge;
+  return {x,y,progress,opacity};
+}
 let terrain, release;
 const surface = (w,h) => {
   const c = document.createElement('canvas');
@@ -25,11 +53,15 @@ function islands(){
     [169,-157,12,19,-.2],[137,12,16,10,-.7],
     [72,118,64,37,-.76],[103,77,26,22,.7],[24,138,29,21,-.5],
     [128,147,12,18,.6],[146,110,20,11,-.6],[-52,188,30,16,.43],
-    [-247,143,60,22,-.4],[-278,189,22,12,.45],
-    [-302,-301,117,85,.65],[-367,-213,49,71,.86],[-258,-230,61,40,.96],
-    [322,331,137,86,-.75],[324,246,56,45,.27],[223,314,48,24,-1.2],
-    [-152,358,34,87,-.6],[95,-321,76,42,-.9],[-380,-16,24,55,.3],
-    [325,-55,44,30,-.95],[369,-121,36,16,-1.2]
+    [-209,210,53,30,.8],[-247,146,55,21,-.5],[-277,224,22,13,.38],
+    [-153,334,33,63,.51],[-190,300,18,13,-.86],
+    [-173,-353,35,24,.27],[-113,-298,72,40,.6],[-63,-246,47,22,.78],
+    [-136,107,15,13,0],[-42,-178,15,25,-.8],
+    [51,-127,48,23,-.62],[100,-123,28,17,.5],
+    [180,278,120,61,-.75],[201,213,44,48,.27],[116,303,47,33,-1.14],
+    [50,355,41,21,.23],[-5,316,12,16,-.1],[23,268,20,10,-.7],
+    [114,-329,78,46,-.9],[145,-282,29,42,-.33],[238,-197,61,25,.48],
+    [306,25,77,40,-.98],[287,72,47,32,-.2],[271,-18,17,14,.15]
   ];
   for(const [cx,cy,a,b,t] of ridges){
     const c=Math.cos(t),s=Math.sin(t),reach=Math.max(a,b)+108;
@@ -148,10 +180,21 @@ function dial(scale,banner){
 }
 
 function frame(ctx,width,height,banner,face,map,phase){
-  const angle=phase-.87;
-  const dx=49*Math.sin(phase),dy=30*Math.cos(phase+.4);
+  const angle=phase+START_ANGLE;
+  const time=PERIOD*phase/TAU;
+  const travel=STRIDE*((phase-BEARING)/TAU);
   ctx.clearRect(-width,-height,2*width,2*height);
-  ctx.drawImage(map,dx-576,dy-576,1152,1152);
+  // Rotate the repeating strip into a southwest track. The grid and the
+  // instrument stay fixed. Transparent margins overlap outside the coastlines.
+  ctx.save();
+  ctx.rotate(BEARING);
+  const reach=Math.min((width+height)*Math.SQRT1_2,height*Math.SQRT2+576+OFFSET);
+  const top=Math.floor((-reach-576-travel)/STRIDE)+1;
+  for(let i=top;travel+i*STRIDE-576<reach;i++){
+    ctx.drawImage(map,OFFSET-576,travel+i*STRIDE-576,1152,1152);
+  }
+
+  ctx.restore();
 
   // A bright return from solid ground, a softer tail over the water.
   ctx.save();
@@ -186,32 +229,23 @@ function frame(ctx,width,height,banner,face,map,phase){
   }
   ctx.strokeStyle='#85dcc220';ctx.lineWidth=banner?1.45:1;ctx.stroke();
   ctx.drawImage(face,-300,-300,600,600);
-  function spot(x,y,color,power,age){
-    const r=22+power*19;
+  for(const hit of crossings){
+    const signal=echo(hit,time);
+    if(!signal)continue;
+    const {x,y,progress,opacity}=signal;
+    const power=(1-progress)**2,color=hit.color;
+    ctx.save();
+    ctx.globalAlpha=opacity;
+    const r=25+power*19;
     const g=ctx.createRadialGradient(x,y,0,x,y,r);
-    g.addColorStop(0,color+'b0');g.addColorStop(1,color+'00');
+    g.addColorStop(0,color+'d0');g.addColorStop(1,color+'00');
     ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
-    ctx.strokeStyle=color+'a0';ctx.lineWidth=banner?1.8:1.15;
-    ctx.beginPath();ctx.arc(x,y,10+power*2,0,TAU);ctx.stroke();
-    if(age>0&&age<.85){
-      ctx.save();
-      ctx.globalAlpha*=(1-age/.85)**2;
-      ctx.lineWidth=2.6;
-      ctx.beginPath();ctx.arc(x,y,11+age*40,0,TAU);ctx.stroke();
-      ctx.restore();
-    }
-    ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,(banner?5:4)+power*2,0,TAU);ctx.fill();
+    ctx.strokeStyle=color;ctx.lineWidth=banner?2.2:1.5;
+    ctx.beginPath();ctx.arc(x,y,11+progress*25,0,TAU);ctx.stroke();
+    ctx.fillStyle=power>.7?'#ffffec':color;
+    ctx.beginPath();ctx.arc(x,y,(banner?6:4.5)+power*2,0,TAU);ctx.fill();
+    ctx.restore();
   }
-  for(const [a,b] of [[-104,-69],[-70,45],[122,-78],[78,110],[-36,-117],[-44,184]]){
-    const x=a+dx,y=b+dy;
-    // Signed difference keeps the return continuous across north and the loop seam.
-    const diff=angle-Math.atan2(y,x),age=Math.atan2(Math.sin(diff),Math.cos(diff));
-    const power=Math.exp(-Math.abs(age)*(age<0?21:3.5));
-    ctx.globalAlpha=Math.max(0,Math.min(1,(RADIUS-Math.hypot(x,y))/18))*(.8+.2*power);
-    spot(x,y,a===78?'#ffcf77':'#c3ff98',power,age);
-  }
-  ctx.globalAlpha=1;
-  spot(0,0,'#dcffb5',.35,0);
 }
 
 export function paint(root){
@@ -244,7 +278,7 @@ export function paint(root){
     const dpr=Math.min(devicePixelRatio||1,2);
     const compact=banner||height<=300;
     const scale=banner?Math.min(width/985,height/407):compact?Math.min(width/870,height/465):Math.min(width/700,height/675);
-    const x=compact?width*(banner&&width<350 ? .785 : .758):width*.51,y=height*(compact ? .51 : .515);
+    const x=compact?width*(banner&&width<350 ? .785 : .758):width*.54,y=height*(compact ? .51 : .515);
     w=width/scale;h=height/scale;
     const cw=Math.round(width*dpr),ch=Math.round(height*dpr);
     if(face&&canvas.width===cw&&canvas.height===ch)return;
