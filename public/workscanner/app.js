@@ -25,7 +25,7 @@ const button=(name,label,glyph='',cls='light',extra='')=>`<button type="button" 
 const ib=(name,label,glyph,cls='bare')=>button(name,'',glyph,cls,`title="${label}" aria-label="${label}"`);
 const link=(s,label)=>s&&/^(https?:\/\/|mailto:)/i.test(s)?`<a href="${html(s)}" target="_blank" rel="noopener noreferrer" class="textlink">${html(label)} ${icon('ArrowUpRight',16)}</a>`:'';
 const note=(title,body='')=>`<div class="blank">${icon('Inbox',30)}<strong>${html(title)}</strong><p>${html(body)}</p></div>`;
-let state={},directory=[],auditRows=[],auditId='',tab=0,q='',scope='New',kind='',sort='Newest',date='',filterFit='',visible=24,sourceView='Daily feeds',status='',range='All time',timer,selectedId='',loginError='',actionBusy=false;
+let state={},directory=[],auditRows=[],auditId='',tab=0,q='',scope='New',kind='',sort='Newest',date='',filterFit='',visible=24,status='',range='All time',timer,selectedId='',loginError='',actionBusy=false;
 function message(text){
   clearTimeout(timer);toast.textContent=text;toast.hidden=false;
   timer=setTimeout(()=>toast.hidden=true,3500);
@@ -45,7 +45,7 @@ async function api(path,body){
   }
   return json;
 }
-function signOutLocal(){state={};directory=[];auditRows=[];auditId='';modal.close();modal.innerHTML='';toast.hidden=true;reset(0)}
+function signOutLocal(){state={};clearTimeout(pollId);sweepRows=[];sweepKey='';loadingSweep='';sweepView='UN directory';directory=[];auditRows=[];auditId='';modal.close();modal.innerHTML='';toast.hidden=true;reset(0)}
 async function refresh(){
   const data=await api('state');
   if(!data.signedIn)signOutLocal();
@@ -68,7 +68,7 @@ function login(){
   paint(app);loginError='';
 }
 function reset(t){
-  tab=t;q=kind=date=status=filterFit='';scope=tab===0?'New':'All';sort=tab===1?'Deadline':'Newest';visible=24;
+  tab=t;q=kind=date=status=coverageGroup=filterFit='';scope=tab===0?'New':'All';sort=tab===1?'Deadline':'Newest';visible=24;
 }
 function go(t){reset(t);modal.close();render();window.scrollTo(0,0)}
 function render(){
@@ -82,9 +82,10 @@ function render(){
   if(tab<3)work(root);
   if(tab===3)stats(root);
   if(tab===4)sources(root);
+  poll();
 }
 function hero(title,line){
-  return `<div class="banner"><canvas aria-hidden="true"></canvas><div><button class="cap" data-do="agenda" aria-label="Upcoming deadlines and follow-ups">${icon('CalendarDays',16)} ${when(today(),{weekday:'long',day:'numeric',month:'long'})} ${icon('ChevronRight',14)}</button><h1>${title}</h1><p>${line}</p></div></div>`;
+  return `<div class="banner"><canvas aria-hidden="true"></canvas><div><button class="cap" data-do="agenda" aria-label="Upcoming deadlines and follow-ups">${icon('CalendarDays',16)} ${when(today(),{weekday:'long',day:'numeric',month:'long'})} ${icon('ChevronRight',14)}</button><h1>${title}</h1><p>${line}</p>${tab<2?button('priorities','View priorities '+icon('ArrowRight',15),'ChartColumn','rankLink'):''}</div></div>`;
 }
 function badge(j){
   const text=j.stage==='New'||j.stage==='Pursuing'?j.fit:j.stage;
@@ -97,14 +98,63 @@ function dueText(j){
   return (late?'Closed ':j.due===today()?'Due today':'Due ')+(j.due!==today()||late?short(j.due):'')+(j.time?' · '+j.time:'');
 }
 function badgeIcon(j){const n=kinds.indexOf(j.category);return `<span class="cat cat${n}">${icon(glyphs[n],22)}</span>`}
+function plan(j){
+ const type=j.category,job=type==='Job',prize=type==='Competition',proposal=type==='Proposal',editorial=type==='Editorial';
+ const fee=j.fee||'',terms=j.notes||'';
+ const pay=/(?:US\$|AU\$|NZ\$|C\$|A\$|USD|GBP|VT|VUV|CAD|EUR|JPY|AUD|NZD|\$|€|£|¥)\s?\d[\d,.]*(?:\s?[–-]\s?(?:US\$|USD|\$|€|£)?\s?[\d,.]+)?(?:\+)?(?:\s?(?:\/word|\/hour|\/day|per word|per hour|per day|per asset|per visual asset|per 1,000 words|monthly|\/h\b))?/gi;
+ const amounts=(fee.match(pay)||[]).map(v=>v.replace(/[.,]+$/,''));
+ const proposed=amounts.find(x=>/^\s*(?:proposed|estimated|quote)/i.test(fee.slice(fee.indexOf(x)+x.length)));
+ let value=j.bid||proposed||amounts[0]||'';
+ let label=j.bid||proposed?'Est. bid':prize?'Prize':job?'Pay':/report|histor/i.test(fee)?'Reported rate':/\bcap\b/i.test(fee)?'Fee cap':sent(j)&&j.source==='Sent mail'?'Quote':/royalt/i.test(fee)?'Fee + royalties':'Fee';
+ if(!value&&fee&&fee.length<=35)value=fee;
+ if(!value){label=job?'Pay':prize?'Prize':'Est. bid';value='Unknown'}
+ if(value==='Unknown'&&type==='Retainer'){label='Target';value='VT 30,000/wk'}
+ const budget=/^(?:US\$|USD)\s*([\d,.]+)$/i.exec(value);
+ let effort=j.effort,windowText=j.window,basis=j.basis||'';
+ if(!effort&&!job&&!basis){
+    if(type==='Design'&&!sent(j)&&/graphic commission|illustrat|illustrated|visual asset|cover art|editorial art/i.test(terms+' '+j.title)){effort='1–2 days';basis='Studio estimate for one editorial visual, including sketch, one revision and delivery.'}
+    else
+   if(prize&&/logo/i.test(j.title)){effort='1–2 days';basis='Studio estimate for one logo concept, refinement and final files. No prize is guaranteed.'}
+   else if(proposal&&!sent(j)&&/mat|repeat|puzzle|cards?|illustration|guide|notebook|cover|planner|sheet|border|map|foldout|tea towel|pack|sticker|rug|insert|print|activity|companion|bandana|kit|wallcovering/i.test(j.title)){
+     effort=/booklet|guide|map|illustration|pack|planner|puzzle|landscape/i.test(j.title)?'2–3 days':'1–2 days';
+     basis='Studio planning range for one proposed visual direction, one revision and production. Confirm scope with the buyer.';
+   }else if(editorial&&/essay|article|feature|review|reporting|commentary|criticism|writing|editorial/i.test(j.title+' '+terms)&&(!sent(j)||/essay|article|feature|review/i.test(j.title))){
+     effort=/reporting|reported|investigat/i.test(terms)?'2–3 days':'1–2 days';
+     basis='Initial studio estimate for research, writing and one edit. Confirm word count, interviews and image permissions.';
+   }else if(budget&&+budget[1].replaceAll(',','')>=200){
+     const dollars=+budget[1].replaceAll(',','');
+     const low=Math.max(.25,Math.floor(dollars/150/8*4)/4),high=Math.floor(dollars/70/8*4)/4;
+     if(high>0){effort=`${low}–${high} days`;basis='Budget capacity at USD 70–150 per hour, using eight-hour days. Actual workload still needs scoping.'}
+   }
+ }
+ if(!windowText){
+   if(/full[- ]time/i.test(terms))windowText='Full-time';
+   else if(/part[- ]time/i.test(terms))windowText='Part-time';
+   else if(type==='Retainer')windowText='Weekly target';
+   else if(!sent(j)&&/^[12]–[23] days$/.test(effort||'')){
+      windowText=effort==='1–2 days'?'Est. 3–4 weekdays':'Est. 4–5 weekdays';
+      basis+=' Planning window allows two extra weekdays for feedback after commissioning.';
+    }
+ }
+ const rolling=/\brolling\b/i.test(terms+' '+j.dueNote);
+ const deadline=j.due?short(j.due)+(j.time?' · '+j.time:''):j.dueNote||(rolling?'Rolling':proposal?'Open pitch':'Unknown');
+ const timeLeft=j.due&&!sent(j)&&j.stage!=='Passed'?Math.round((Date.parse(j.due)-Date.parse(today()))/864e5):null;
+ const urgent=timeLeft!==null&&timeLeft<=3;
+ const late=urgent&&j.due+'T'+(j.time||'23:59')<now().slice(0,16);
+ return {label,value,effort:effort||(job?'Not applicable':'Unknown'),basis,windowText:windowText||'Unknown',deadline,urgent,daysLabel:job?'Workdays':basis.startsWith('Budget capacity')?'Days in budget':effort?'Est. workdays':'Workdays',dueLabel:late?'Closed':timeLeft===0?'Due today':timeLeft===1?'Due tomorrow':'Due date'};
+}
+function metrics(j){
+ const x=plan(j);
+ return `<span class="metrics">${[[x.dueLabel,x.deadline,x.urgent?'urgent':''],[x.label,x.value,'money'],[x.daysLabel,x.effort,''],['Time frame',x.windowText,'']].map(([label,v,style])=>`<span><small>${html(label)}</small><b class="${v==='Unknown'?'unknown':style}">${html(v)}</b></span>`).join('')}</span>`;
+}
 function card(j){
-  const due=dueText(j);
+  const due=sent(j)?dueText(j):'';
   return `<article class="card" data-id="${j.id}">
    <button class="open" data-do="detail">${badgeIcon(j)}<span class="desc">
    <span class="buyer">${html(j.buyer)}</span><strong>${html(j.title)}</strong>
-   <span class="bits"><span>${html(j.category)}</span>${j.region?`<span>${html(j.region)}</span>`:''}${j.fee?`<span class="price">${html(j.fee)}</span>`:''}</span>
+   <span class="bits"><span>${html(j.category)}</span>${j.region?`<span>${html(j.region)}</span>`:''}</span>
    ${j.stage==='Pursuing'&&j.next?`<span class="next">${html(j.next)}</span>`:''}
-   </span><span class="aside">${badge(j)}${due?`<span class="due ${!sent(j)&&j.due<=offset(3)||j.follow&&j.follow<=today()?'urgent':''}">${icon('Clock3',14)}${html(due)}</span>`:''}</span></button>
+   </span><span class="aside">${badge(j)}${due?`<span class="due ${j.follow&&j.follow<=today()?'urgent':''}">${icon('Clock3',14)}${html(due)}</span>`:''}</span>${metrics(j)}</button>
    ${j.stage==='New'?ib('pursue','Pursue '+html(j.buyer),'Bookmark','save'):ib('detail','Open '+html(j.buyer),'ChevronRight','save arrow')}
   </article>`;
 }
@@ -125,9 +175,9 @@ function work(root){
   const titles=[`${newToday} new ${newToday===1?'lead':'leads'} today · ${jobs.filter(j=>j.stage==='New').length} to review`,`${jobs.filter(j=>j.stage==='Pursuing').length} active projects · Deadlines in Port Vila time`,`${submitted.length} pitches · ${new Set(submitted.map(j=>j.group||j.id)).size} submissions · ${follow} follow-ups due`];
   const scopes=[['New','All leads','Passed'],['All','Needs approval','Check fit'],['All','Awaiting','Follow up','Won','Lost']][tab];
   root.innerHTML=hero(tabs[tab],titles[tab])+`<div class="workspace"><section class="stack">
-    <div class="tools"><label class="search">${icon('Search',19)}<input id="query" type="search" aria-label="Search opportunities" placeholder="Search jobs or buyers" value="${html(q)}"></label>${button('filters',`<span>Filters</span>${kind||date||filterFit||sort!==(tab===1?'Deadline':'Newest')?' •':''}`,'SlidersHorizontal','light','aria-label="Filters"')}${tab===0?ib('scan','Scan feeds now','RefreshCw','light'):''}</div>
+    <div class="tools"><label class="search">${icon('Search',19)}<input id="query" type="search" aria-label="Search opportunities" placeholder="Search jobs or buyers" value="${html(q)}"></label>${button('filters',`<span>Filters</span>${kind||date||filterFit||sort!==(tab===1?'Deadline':'Newest')?' •':''}`,'SlidersHorizontal','light','aria-label="Filters"')}${tab===0?ib('scan','Scan all sources now','RefreshCw','light'):''}</div>
     <div class="modes">${scopes.map(s=>button('scope',s,'',scope===s?'chosen':'',`data-scope="${s}"`)).join('')}${tab===0?button('agenda','Upcoming','CalendarClock','upcoming'):''}</div>
-    <div id="results"></div></section>${agenda()}</div>`;
+    ${tab===0?progress():''}<div id="results"></div></section>${agenda()}</div>`;
   results();paint(root);
 }
 function results(){
@@ -153,6 +203,77 @@ function results(){
     (out?out+'</div>':note(q||active.length?'No matches':'Nothing here yet',q||active.length?'Try another search or clear the filters.':'Add a lead or update an opportunity’s status.'))+
     (a.length>visible?button('more',`Show more · ${a.length-visible} remaining`,'ChevronDown','light more'):'');
 }
+const rankings=[
+ {name:'Apply first',key:'applyScore',help:'Ready to pitch or apply. Favors a real brief, clear terms, a working route and a near deadline.'},
+ {name:'Investigate',key:'researchScore',help:'A quick check could unlock the job. Time pressure, missing terms and unresolved eligibility raise priority.'},
+ {name:'Wildcards',key:'wildScore',help:'Speculative and unusual work. Favors original concepts, licensing potential, Pacific connections and small initial commitments.'}
+];
+let rankIndex=0,rankLimit=5;
+function rankItem(j,i){
+  if(!['New','Pursuing'].includes(j.stage)||['Excluded','On hold'].includes(j.fit)||j.due&&j.due+'T'+(j.time||'23:59')<now().slice(0,16))return;
+  const x=plan(j),ready=j.fit==='Ready',prospect=['Retainer','Proposal'].includes(j.category);
+  const text=[j.title,j.region,j.notes].join(' ');
+  const regional=/\b(?:pacific|vanuatu|vila|fiji|samoa|melanesia|efate|tonga|solomon islands)\b/i.test(text);
+  const visual=/illustrat|identity|design|layout|graphic|visual|logo|packaging|typograph/i.test(text)||j.category==='Design';
+  const days=j.due?(Date.parse(j.due)-Date.parse(today()))/864e5:Infinity;
+  const urgent=days<=3?20-days:days<=10?16-Math.floor(days/2):days<=30?9:0;
+  const prior=Number(/^(?:Ranked list|4 Dec batch) #(\d+)/.exec(j.source)?.[1]);
+  const shortlist=prior>0&&prior<=100?Math.ceil((101-prior)/14):0;
+  const whenDue=days===0?'Due today':days===1?'Due tomorrow':'Due '+short(j.due);
+  const known=x.value!=='Unknown'&&/\d/.test(x.value);
+  const terms=known&&x.label!=='Reported rate'&&x.label!=='Est. bid'&&x.label!=='Target'&&!/proposed|unconfirmed|to agree|undisclosed/i.test(j.fee);
+  const quick=/^(?:≤\s*)?(?:0\.\d+|1)(?:\s*days?\b|–2 days)/.test(x.effort)&&!x.basis.startsWith('Budget capacity');
+  const route=!!j.url;
+  const creative=['Competition','Licensing','Proposal'].includes(j.category);
+  const approval=j.fit==='Needs approval';
+  let score=0,reasons=[];
+  if(i===0){
+    if(!ready||prospect)return;
+    const fixed=/^(?:USD|US\$)\s?([\d,]+)(?:\s*–[\d,]+)?(?: per (?:visual )?asset)?$/i.exec(x.value);
+    const value=fixed?Number(fixed[1].replaceAll(',','')):0;
+    const size=value>=1200?7:value>=800?5:value>=500?3:0;
+    score=19+size+shortlist+urgent+(terms?20:known?9:0)+(route?10:0)+(j.stage==='Pursuing'?8:0)+(visual?7:0)+(regional?6:0)+(quick?5:0);
+    reasons=[urgent&&whenDue,terms&&'Fee listed',x.label==='Est. bid'&&'Bid estimated',size>0&&x.value,shortlist>=6&&'High on shortlist',regional&&'Pacific brief',visual&&'Visual work',quick&&'Short assignment',route&&'Pitch route listed','Ready'];
+  }else if(i===1){
+    if(ready&&terms&&route&&!prospect&&!/confirm|verify|check\b/i.test(j.next))return;
+    score=12+urgent+(!ready?22:0)+(known?9:0)+(!terms?10:0)+(!route?7:0)+(j.stage==='Pursuing'?12:0)+(regional?8:0)+(visual?6:0)+(prospect?-12:6);
+    reasons=[urgent&&whenDue,approval?'Needs approval':!ready&&!prospect&&'Check eligibility',prospect&&'Confirm buyer interest',!terms&&'Verify fee',!route&&'Find submission route',j.next||'Review terms'];
+  }else{
+    if(!(creative||prospect||/unusual|royalt|puzzle|textile|board game|mahjong|remix|print edition|artist call|open call|zine|speculative/i.test(text)))return;
+    const license=j.category==='Licensing'||/royalt|licens/i.test(text);
+    const distinctive=/puzzle|mahjong|remix|textile|board game|print edition|zine|illustrat|map\b|collage|tile set|foldout/i.test(j.title);
+    score=20+(license?20:0)+(distinctive?16:0)+(regional?15:0)+(quick?10:0)+(creative?9:0)+(route?5:0)+(known?5:0)+(j.category==='Retainer'?12:0);
+    reasons=[license&&'Licensing potential',distinctive&&'Unusual format',regional&&'Pacific connection',j.category==='Retainer'&&'Recurring work',j.category==='Competition'&&'Prize opportunity',quick&&'Small scope',prospect&&'Speculative pitch',j.category];
+  }
+  const custom=j[rankings[i].key];
+  const manual=custom!=null&&custom!=='';
+  return {j,score:manual?Number(custom):Math.min(100,score),manual,days,reason:reasons.filter(Boolean).slice(0,2).join(' · ')};
+}
+function priorityChart(){
+  const r=rankings[rankIndex];
+  const list=state.jobs.map(j=>rankItem(j,rankIndex)).filter(Boolean)
+    .sort((a,b)=>b.score-a.score||a.days-b.days||b.j.found.localeCompare(a.j.found)||a.j.buyer.localeCompare(b.j.buyer));
+  return `<section id="priorities" class="panel priority rank${rankIndex}" aria-label="Opportunity priorities">
+    <div class="line"><h3>Priorities</h3><small>Open leads · ${list.length}</small></div>
+    <div class="rankTabs" role="group" aria-label="Priority chart">${rankings.map((v,i)=>button('ranking',v.name,'','',`data-index="${i}" aria-pressed="${rankIndex===i}"`)).join('')}</div>
+    <p>${r.help}</p>
+    ${list.slice(0,rankLimit).map(({j,score,reason,manual})=>`<div class="rankRow" data-id="${j.id}">
+       <button type="button" class="rankLead" data-do="detail"><b>${html(j.buyer)}</b><span>${html(j.title)}</span><i aria-hidden="true"><em style="width:${score}%"></em></i><small>${html(reason)}</small></button>
+       <button type="button" data-do="rate" aria-label="Edit ${r.name} rating for ${html(j.buyer)}, ${score} out of 100"><b>${score}</b><small>${manual?'Yours':'/ 100'}</small></button></div>`).join('')||note('No open leads here','Check the review status, deadline and category of your leads.')}
+    ${list.length>rankLimit?button('rank-more','Show more','ChevronDown','textlink'):''}
+    <p class="hint">Tap a score to change it. Scores are for planning only.</p></section>`;
+}
+function rate(j){
+  const r=rankings[rankIndex],v=rankItem(j,rankIndex);
+  sheet(r.name,`<form id="rate"><strong>${html(j.buyer)}</strong><p>${html(j.title)}</p>
+   <label>Priority out of 100<input name="score" type="number" inputmode="numeric" min="0" max="100" step="1" value="${v.score}" required></label>
+   <p>${html(v.reason)}. Higher scores appear first in this chart.</p>
+   <div class="formfoot">${button('auto-score','Use automatic')}<button class="primary">Save rating</button></div></form>`);
+}
+function showRanks(){
+  $('#priorities').outerHTML=priorityChart();
+  $('#priorities').scrollIntoView({block:'start'});
+}
 function stats(root){
   const cutoff=range==='All time'?'':offset(range==='7 days'?-6:-29);
   const jobs=state.jobs;
@@ -167,7 +288,7 @@ function stats(root){
   const max=Math.max(...byDay,1);
   root.innerHTML=`<div class="heading"><h1>Stats</h1><select id="range" aria-label="Stats period">${opt(['7 days','30 days','All time'],range)}</select></div>
     <div class="figures panel">${stat(discovered.length,'Leads surfaced')}${stat(pitches.length,'Pitches sent')}${stat(deliveries,'Submissions')}${stat(decided?Math.round(100*wins/decided)+'%':'—','Win rate')}</div>
-    <div class="charts"><section class="panel span"><h3>New leads by day</h3><p>Last ${days.length} days · Port Vila</p>
+    ${priorityChart()}<div class="charts"><section class="panel span"><h3>New leads by day</h3><p>Last ${days.length} days · Port Vila</p>
     <div class="hist">${byDay.map((n,i)=>`<button title="${short(days[i])} · ${n} leads" data-do="day" data-date="${days[i]}"><b>${n}</b><i style="height:${Math.max(2,100*n/max)}px"></i><span>${days[i].slice(-2)}</span></button>`).join('')}</div></section>
     <section class="panel"><h3>Submission outcomes</h3><p>${pitches.length} pitches across ${new Set(pitches.map(j=>j.buyer)).size} buyers</p>
     ${bars([['Awaiting outcome',pitches.length-decided],['Won',wins],['Lost',decided-wins]],pitches.length)}
@@ -175,34 +296,98 @@ function stats(root){
     <section class="panel"><h3>Work by category</h3><p>Based on discovery date</p>
     ${bars(kinds.map(k=>[k,discovered.filter(j=>j.category===k).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),discovered.length)}</section></div>`;
 }
+let sweepKey='',sweepRows=[],loadingSweep='',sweepView='UN directory',coverageGroup='',pollId;
+const outcomes=['Checked — opportunities found','Checked — nothing suitable','Login required','Inaccessible','Archived or inactive','Unchecked'];
+const flag=r=>r.status==='Unchecked'&&(r.sample?.length||r.hits?.length);
+const isUN=r=>/^\d{3}$/.test(r.id);
+const sumRun=r=>r?.finished?`${r.un.reviewed+r.other.reviewed} reviewed · ${r.un.barriers+r.other.barriers} blocked · ${r.un.count[5]+r.other.count[5]} unchecked`:r?`${r.processed} of ${r.total} pages processed`:'No full scan yet';
+const running=()=>state.sweeps?.[0]&&!state.sweeps[0].finished;
+function progress(){
+ const r=state.sweeps?.[0];
+ if(!r)return '';
+ return `<button class="progress" data-do="coverage">${icon('ListChecks',18)}<span><b>${r.finished?'Source coverage':'Scanning'} · ${stamp(r.id)}</b><small>${sumRun(r)}</small></span>${icon('ChevronRight',17)}</button>`;
+}
+function poll(){
+ clearTimeout(pollId);
+ if(!running()||!state.signedIn)return;
+ pollId=setTimeout(async()=>{
+   if(document.hidden||modal.open||actionBusy||document.activeElement?.matches('input,select,textarea'))return poll();
+   try{
+     const current=await api('state');
+     if(!current.signedIn)return refresh();
+     if(state.sweeps[0]?.id===current.sweeps[0]?.id){
+       state.sweeps=current.sweeps;
+       if(tab===4&&sweepView!=='Feeds'&&(!sweepKey||sweepKey===current.sweeps[0].id))sources($('.main'));
+       else if($('.progress'))$('.progress').outerHTML=progress();
+     }else await refresh();
+   }catch{}finally{poll()}
+ },30000);
+}
 function sources(root){
-  const feeds=sourceView==='Daily feeds',last=state.scans[0];
-  root.innerHTML=`<div class="heading"><h1>Sources</h1>${feeds?button('scan','Scan now','RefreshCw','primary'):button('audit-upload','Add audit','Upload','primary')}</div>
-  <div class="modes">${['Daily feeds','UN directory'].map(s=>button('srcview',s,'',sourceView===s?'chosen':'',`data-scope="${s}"`)).join('')}</div>`+
-  (feeds?`<div class="charts"><section class="panel"><h3>Daily feeds</h3><p>Runs at 8 am in Port Vila. Creative listings from the past seven days enter Daily scan for review. Remote roles must be listed as worldwide.</p>
-    ${last?last.report.map(r=>`<div class="feed">${link(r.url,r.name)}<small>${r.error?html(r.error):`${r.checked} listings read · ${r.added} new · ${r.duplicates} repeats`}</small></div>`).join(''):'<p>No runs yet.</p>'}
-    </section><section class="panel"><h3>Scan history</h3><div class="logs">${state.scans.map(s=>`<div><span>${stamp(s.at)}</span><small>${s.report.filter(r=>!r.error).length}/3 feeds · ${s.report.reduce((n,r)=>n+(r.added||0),0)} new</small></div>`).join('')||'<p>No runs yet.</p>'}</div></section>
-    <section class="panel span"><h3>Other scans</h3><p>Add results from the Pacific Jobs Scan, retainer research and ranked shortlists as JSON. Matching records keep their current status and notes.</p>${button('import','Import leads','Upload')}</section></div>`:
-    `<section class="panel dir"><h3>UN tender directory</h3><p>441 sources · Separate from daily feeds. Import a checks.jsonl file from a dated sweep to view coverage.</p>
-    ${state.audits.length?`<label>Audit imported<select id="audits">${state.audits.map(id=>`<option value="${id}" ${auditId===id?'selected':''}>${stamp(id)} Vila</option>`).join('')}</select></label>`:''}
-    <div class="tools"><label class="search">${icon('Search')}<input type="search" placeholder="Search buyer or country" aria-label="Search directory" value="${html(q)}" id="dirquery"></label>
-    <select aria-label="Coverage status" id="coverage"><option value="">All statuses</option>${opt(['Checked — opportunities found','Checked — nothing suitable','Login required','Inaccessible','Archived or inactive','Unchecked'],status)}</select></div>
-    <div id="directory">Loading directory…</div></section>`);
-  if(!feeds)loadSources().catch(showError);
+ const last=state.scans[0],current=state.sweeps?.[0],feeds=sweepView==='Feeds';
+ const keys=state.sweeps||[];
+ if(!sweepKey&&keys.length)sweepKey=keys[0].id;
+ const views=['UN directory','Other sources','Feeds'];
+ root.innerHTML=`<div class="heading"><h1>Sources</h1>${button('scan',running()?'Scanning…':'Scan now','RefreshCw','primary',running()?'disabled':'')}</div>
+ <section class="panel scanInfo">
+ <h3>${icon('Radar',21)} Daily scan · 8 am Vila</h3>
+ <p>441 UN entries, ${current?.other?.total??(current?.total?current.total-441:0)} other pages and 3 feeds. Possible matches need review before entering the job list.</p>
+ ${current?`<strong>${current.finished?'Latest run':'In progress'} · ${stamp(current.id)}</strong><small>${sumRun(current)} · feeds separate</small>`:''}</section>
+ <div class="modes sourceTabs">${views.map(s=>button('srcview',s,'',s===sweepView?'chosen':'',`data-scope="${s}"`)).join('')}</div>`+
+ (feeds?`<div class="charts"><section class="panel"><h3>Job feeds</h3><p>Recent creative listings from Vanuatu and worldwide remote roles. These go straight to Check fit.</p>
+ ${last?last.report.map(r=>`<div class="feed">${link(r.url,r.name)}<small>${r.error?html(r.error):`${r.checked} listings read · ${r.added} new · ${r.duplicates} repeats`}</small></div>`).join(''):'<p>No runs yet.</p>'}
+ </section><section class="panel"><h3>Feed history</h3><div class="logs">${state.scans.map(s=>`<div><span>${stamp(s.at)}</span><small>${s.report.filter(r=>!r.error).length}/3 feeds · ${s.report.reduce((n,r)=>n+(r.added||0),0)} new</small></div>`).join('')||'<p>No runs yet.</p>'}</div></section>
+ <section class="panel span"><h3>More research</h3><p>Import new leads from saved reports. Matching leads keep their status and notes.</p>${button('import','Import leads','Upload')}</section></div>`:
+ `<section class="panel dir">
+ <div class="reportTop"><h3>${sweepView==='UN directory'?'UN tender directory':'Pacific & creative sources'}</h3>
+ ${button('report','Report','Download','light')}</div>
+ <label>Scan date<select id="sweep">${keys.map(r=>`<option value="${r.id}" ${sweepKey===r.id?'selected':''}>${stamp(r.id)} Vila${r.finished?'':' · running'}</option>`).join('')}${sweepView==='UN directory'?state.audits.map(id=>`<option value="manual:${id}" ${sweepKey==='manual:'+id?'selected':''}>File · ${stamp(id)}</option>`).join(''):''}</select></label>
+ <div id="summary"></div>
+ <div class="tools"><label class="search">${icon('Search')}<input type="search" placeholder="Search sources or evidence" aria-label="Search directory" value="${html(q)}" id="dirquery"></label>
+ <select aria-label="Coverage status" id="coverage"><option value="">All statuses</option>${opt(['Possible matches',...outcomes],status)}</select>
+ <select aria-label="Source group" id="groups"><option value="">All groups</option></select></div>
+ <div id="directory">Loading directory…</div>
+ ${sweepView==='UN directory'?button('audit-upload','Import audit file','Upload','light more'):''}</section>`);
+ if(!feeds)loadSources().catch(showError);
 }
 async function loadSources(){
-  if(!directory.length)directory=await api('directory');
-  auditId=auditId||state.audits[0]||'';
-  auditRows=auditId?await api('audit?id='+encodeURIComponent(auditId)):[];
+  const ticket=loadingSweep=crypto.randomUUID();sweepRows=[];
+  let rows=[];
+  if(sweepKey.startsWith('manual:')||!sweepKey){
+    const file=sweepKey.slice(7);
+    if(!directory.length)directory=await api('directory');
+    const checked=file?await api('audit?id='+encodeURIComponent(file)):[];
+    rows=directory.map((r,i)=>({status:'Unchecked',...r,...checked[i]}));
+  }else rows=await api('sweep?id='+encodeURIComponent(sweepKey));
+  if(ticket!==loadingSweep||!$('#directory'))return;
+  sweepRows=rows.filter(r=>isUN(r)===(sweepView==='UN directory'));
+  const groups=[...new Set(sweepRows.map(r=>r.section||r.office))].sort();
+  $('#groups').innerHTML='<option value="">All groups</option>'+opt(groups,coverageGroup);
+  const boards=sweepRows.filter(r=>['Notice board','Mixed calls'].includes(r.role));
+  const reviewed=r=>r.status.startsWith('Checked');
+  const counts=outcomes.map(o=>sweepRows.filter(r=>r.status===o).length);
+  $('#summary').innerHTML=`<p>${sweepRows.filter(r=>r.checked_at).length} attempted out of ${sweepRows.length} · ${sweepRows.filter(reviewed).length} reviewed${boards.length?`<br>${boards.filter(reviewed).length} of ${boards.length} notice boards and mixed calls reviewed`:''}</p>
+  <div class="counts">${['With matches','No fit','Login required','Inaccessible','Inactive','Unchecked'].map((s,i)=>button('bucket',`<b>${counts[i]}</b>${s}`,'',outcomes[i]===status?'picked':'',`data-scope="${outcomes[i]}"`)).join('')}</div>
+  ${button('bucket',`${sweepRows.filter(flag).length} possible matches to review`,'Search','textlink',`data-scope="Possible matches"`)}`;
   listSources();
 }
 function listSources(){
   if(!$('#directory'))return;
-  const rows=directory.map((r,i)=>({status:'Unchecked',...r,...auditRows[i]}));
-  const filtered=rows.filter(r=>(!status||r.status===status)&&[r.id,r.agency,r.office,r.name,r.role].join(' ').toLowerCase().includes(q.toLowerCase()));
-  $('#directory').innerHTML=`<p>${rows.filter(r=>r.status.startsWith('Checked')).length} reviewed · ${rows.filter(r=>r.status==='Unchecked').length} unchecked · Showing ${filtered.length}</p>`+
-    filtered.slice(0,visible).map(r=>`<details><summary><span>${html(r.id)} · ${html(r.agency)} — ${html(r.office)}</span><small>${html(r.status)}</small></summary><div>${link(r.url,r.name)}<p>${html(r.role)} · ${html(r.note)}</p>
-      ${r.evidence?`<p>${r.checked_at?stamp(r.checked_at):''} ${html(r.evidence)}</p>`:''}${(r.notices||[]).map((s,i)=>link(s,'Notice '+(i+1))).join(' ')}</div></details>`).join('')+(filtered.length>visible?button('dir-more','Show more','ChevronDown','light more'):'');
+  const filtered=sweepRows.filter(r=>(!coverageGroup||coverageGroup===(r.section||r.office))&&(!status||(status==='Possible matches'?flag(r):r.status===status))&&[r.id,r.agency,r.office,r.name,r.role,r.evidence,...(r.hits||[]).map(h=>h.title)].join(' ').toLowerCase().includes(q.toLowerCase()));
+  document.querySelectorAll('.counts button').forEach(el=>el.classList.toggle('picked',el.dataset.scope===status));
+  $('#directory').innerHTML=`<p>Showing ${Math.min(visible,filtered.length)} of ${filtered.length} sources</p>`+
+    filtered.slice(0,visible).map(r=>`<details><summary><span>${isUN(r)?html(r.id)+' · ':''}${html(r.agency)} — ${html(r.office)}</span><small>${html(r.status)}${flag(r)?' · Possible match':''}</small></summary><div>${link(r.url,r.name||r.agency)}<p>${html(r.role)}${r.note?' · '+html(r.note):''}</p>
+      ${r.evidence?`<p>${r.checked_at?stamp(r.checked_at)+' · ':''}${html(r.evidence)}</p>`:''}
+      ${(r.notices||[]).map((s,i)=>link(s,'Notice '+(i+1))).join(' ')}
+      ${flag(r)?`<h4>Unverified text and links</h4>${(r.sample||[]).map(t=>`<p>${html(t)}</p>`).join('')}${(r.hits||[]).map(h=>`<p>${link(h.url,h.title)}</p>`).join('')}`:''}
+      </div></details>`).join('')+(filtered.length>visible?button('dir-more','Show more','ChevronDown','light more'):'');
+}
+function report(){
+ if(!sweepRows.length)return message('Wait for the sources to load.');
+ const data=sweepRows.map(r=>Object.fromEntries(['id','agency','office','role','url','status','checked_at','evidence','notices'].map(k=>[k,r[k]])));
+ const file=data.map(row=>JSON.stringify(row)).join('\n')+'\n';
+ const a=document.createElement('a');a.download=(sweepView==='UN directory'?'UN-checks-':'other-sources-')+sweepKey.replace(/[^0-9T-]/g,'')+'.jsonl';
+ a.href=URL.createObjectURL(new Blob([file],{type:'application/x-ndjson'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 function sheet(title,body){
   modal.innerHTML=`<div class="sheethead"><h2>${html(title)}</h2>${ib('close','Close','X')}</div><div class="sheetbody">${body}<p role="alert" hidden></p></div>`;
@@ -227,6 +412,7 @@ function detail(j){
   sheet(j.stage,`<div class="detail" data-id="${j.id}"><div class="line">${badgeIcon(j)}<div><span class="buyer">${html(j.buyer)}</span><small>${html([j.category,j.region].filter(Boolean).join(' · '))}</small></div>${ib('edit','Edit lead','Pencil','light')}</div>
   <h2>${html(j.title)}</h2><div class="line">${badge(j)}<span class="due">${html(dueText(j))}</span></div>
   ${j.next?`<section class="focus"><h4>Next step</h4><p>${html(j.next)}</p></section>`:''}
+  <div class="prelim">${metrics(j)}${plan(j).basis?`<p>${html(plan(j).basis)}</p>`:''}</div>
   <dl>${[['Fee or budget',j.fee],['Review',j.fit],['Reference',j.reference],['Discovered',short(j.found)],['Deadline',j.due?short(j.due)+(j.time?' · '+j.time+' Vila':''):''],['Sent',short(j.sent)],['Follow up',short(j.follow)],['Source',j.source]].map(([k,v])=>v?`<dt>${k}</dt><dd>${html(v)}</dd>`:'').join('')}</dl>
   ${j.notes?`<h4>Notes</h4><p>${html(j.notes)}</p>`:''}
   <div class="line refs">${link(j.url,j.url.startsWith('mailto:')?'Email route':j.source==='We Work Remotely'?'We Work Remotely':'View brief')}${link(j.receipt,'Submission record')}</div>
@@ -247,7 +433,10 @@ function edit(j={},stage){
     <div id="sentFields" ${sent({stage:current})?'':'hidden'}><div class="pair">${field('Submitted on','sent','','date',`max="${today()}"`)}${field('Follow up','follow','','date')}</div>
     ${field('Receipt or sent link','receipt','https://','url')}${field('Shared submission ID','group','Optional · for bundled pitches')}</div>
     ${field('Buyer','buyer','Organisation or client','text','required maxlength="220"')}${field('Opportunity','title','Project or role','text','required maxlength="400"')}
-    ${text('Next step','next',2)}${field('Fee or budget','fee','Include currency and whether confirmed')}
+    ${text('Next step','next',2)}${field('Fee or budget','fee','Published fee, proposed rate or sent quote')}
+    ${field('Estimated bid','bid','e.g. USD 950')}
+    <div class="pair">${field('Workdays','effort','e.g. 2–3 days')}${field('Time frame','window','e.g. 2 weeks')}</div>
+    ${text('Estimate basis','basis',2)}${field('Timing if no exact deadline','dueNote','Rolling, approximate or open pitch')}
     <div class="pair">${field('Deadline','due','','date')}${field('Time in Vila','time','','time')}</div>
     <div class="pair">${select('Review','fit',fits)}${field('Region','region','e.g. Vanuatu')}</div>
     ${text('Notes','notes',4)}${field('Brief or email link','url','https:// or mailto:','url')}
@@ -274,7 +463,7 @@ async function save(j,change){
   if(j?.id)state.jobs=state.jobs.map(x=>x.id===j.id?result.job:x);
   else state.jobs.unshift(result.job);
   modal.close();render();
-  message(`Saved · ${result.job.stage}`);
+  message(Object.keys(change).some(k=>k.endsWith('Score'))?'Rating saved':`Saved · ${result.job.stage}`);
 }
 async function handleAction(el){
   const action=el.dataset.do;
@@ -286,12 +475,20 @@ async function handleAction(el){
     case 'home':go(0);break;
     case 'nav':go(Number(el.dataset.tab));break;
     case 'day':reset(0);date=el.dataset.date;scope='All leads';render();window.scrollTo(0,0);break;
+    case 'priorities':rankLimit=5;go(3);showRanks();break;
+    case 'ranking':rankIndex=Number(el.dataset.index);rankLimit=5;showRanks();break;
+    case 'rank-more':rankLimit+=10;$('#priorities').outerHTML=priorityChart();break;
+    case 'rate':rate(j);break;
+    case 'auto-score':await save(j,{[rankings[rankIndex].key]:''});showRanks();break;
     case 'settings':settings();break;
     case 'agenda':sheet('Deadlines & follow-ups',agenda(true));break;
     case 'filters':filters();break;
     case 'scope':scope=el.dataset.scope;visible=24;render();break;
-    case 'srcview':sourceView=el.dataset.scope;status=q='';visible=24;render();break;
-    case 'sources':sourceView='Daily feeds';go(4);break;
+    case 'srcview':sweepView=el.dataset.scope;if(sweepKey.startsWith('manual:'))sweepKey='';status=q=coverageGroup='';visible=24;render();break;
+    case 'coverage':sweepView='UN directory';sweepKey='';go(4);break;
+    case 'bucket':status=status===el.dataset.scope?'':el.dataset.scope;$('#coverage').value=status;visible=24;listSources();break;
+    case 'report':report();break;
+    case 'sources':sweepView='Feeds';go(4);break;
     case 'clear':date=kind=q=filterFit='';sort=tab===1?'Deadline':'Newest';modal.close();render();break;
     case 'more':visible+=30;results();break;
     case 'dir-more':visible+=40;listSources();break;
@@ -307,20 +504,21 @@ async function handleAction(el){
     case 'delete':sheet('Delete lead?',`<p>This removes ${html(j.title)} and its activity from the workspace.</p><div class="formfoot">${button('close','Cancel')}${button('confirm-delete','Delete permanently','Trash2','danger')}</div>`);break;
     case 'confirm-delete':await api('delete',{job:j});modal.close();await refresh();message('Lead deleted');break;
     case 'scan':{
-      el.classList.add('spin');message('Checking three feeds…');
-      const s=await api('scan',{});
+      if(running()){sweepKey='';sweepView='UN directory';go(4);break}
+      el.classList.add('spin');message('Starting full scan…');
+      const s=await api('scan',{});sweepKey=s.sweep.id;
       await refresh();
       const failed=s.report.filter(r=>r.error).length;
-      message(`${s.report.reduce((a,r)=>a+(r.added||0),0)} new · ${3-failed}/3 feeds checked`);break;
+      message(`${s.sweep.total} pages queued · ${3-failed}/3 feeds checked`);break;
     }
     case 'password':sheet('Change password',`<form id="password"><p>Use at least 10 characters. Other devices will be signed out.</p>${passInput('Current password','password')}${passInput('New password','next','new-password')}${passInput('Confirm new password','confirm','new-password')}<button class="primary">Update password</button></form>`);break;
     case 'logout':await api('logout',{});signOutLocal();await refresh();break;
     case 'export':download('leads',JSON.stringify(state.jobs,null,2));break;
     case 'sample':download('example',JSON.stringify([{buyer:'Example studio',title:'Annual report',found:today(),source:'Pacific Jobs Scan',category:'Design',region:'Vanuatu',fit:'Check fit',stage:'New',due:'',time:'',fee:'',notes:'Confirm terms.',url:''}],null,2));break;
     case 'csv':{
-      const keys=['buyer','title','category','stage','fit','region','fee','found','due','time','sent','follow','source','url','next','notes','receipt','reference','group'];
+      const keys=['buyer','title','category','stage','fit','region','fee','bid','effort','window','basis','dueNote','found','due','time','sent','follow','source','url','next','notes','receipt','reference','group'];
       const cell=v=>'"'+String(v||'').replace(/^\s*[=+\-@]/,"'$&").replaceAll('"','""')+'"';
-      download('leads','\ufeff'+[keys.join(','),...state.jobs.map(j=>keys.map(k=>cell(j[k])).join(','))].join('\r\n'),'text/csv');break;
+      download('leads','\ufeff'+[keys.join(','),...state.jobs.map(j=>keys.map(k=>cell(j[k]||({bid:plan(j).label==='Est. bid'?plan(j).value:'',effort:plan(j).effort,window:plan(j).windowText,basis:plan(j).basis,dueNote:j.due?'':plan(j).deadline})[k])).join(','))].join('\r\n'),'text/csv');break;
     }
     case 'import':upload();break;
     case 'audit-upload':upload(true);break;
@@ -333,6 +531,7 @@ async function handleForm(f){
     if(data.next!==data.confirm)throw Error('The two new passwords don’t match.');
     await api('password',data);modal.close();await refresh();message('Password changed. Other devices are signed out.');
   }
+  if(f.id==='rate'){await save(job(),{[rankings[rankIndex].key]:data.score});showRanks()}
   if(f.id==='edit')await save(job(),data);
   if(f.id==='filters'){kind=data.kind;date=data.date;filterFit=data.fit;sort=data.sort;visible=24;modal.close();render()}
   if(f.id==='import'||f.id==='audit'){
@@ -340,7 +539,7 @@ async function handleForm(f){
     const raw=await data.file.text();
     if(f.id==='audit'){
       const rows=raw.trim().split(/\r?\n/).map(line=>JSON.parse(line));
-      auditId=(await api('audit-import',{rows})).id;message('Audit imported');
+      auditId=(await api('audit-import',{rows})).id;sweepKey='manual:'+auditId;message('Audit imported');
     }else{
       const result=await api('import',{jobs:JSON.parse(raw)});message(`${result.added} added · ${result.duplicates} duplicates skipped`);
     }
@@ -371,7 +570,8 @@ document.addEventListener('change',e=>{
   const el=e.target;
   if(el.id==='range'){range=el.value;render()}
   if(el.id==='coverage'){status=el.value;visible=24;listSources()}
-  if(el.id==='audits'){auditId=el.value;loadSources().catch(showError)}
+  if(el.id==='sweep'){sweepKey=el.value;coverageGroup=status=q='';visible=24;render()}
+  if(el.id==='groups'){coverageGroup=el.value;visible=24;listSources()}
   if(el.name==='stage')$('#sentFields').hidden=!sent({stage:el.value});
 });
 modal.addEventListener('close',()=>{if(!modal.open)modal.innerHTML=''});

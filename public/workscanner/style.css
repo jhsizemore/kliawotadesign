@@ -331,4 +331,52 @@ dd{text-align:right;margin:0;font-weight:500}
   .pair{grid-template-columns:1fr}
   .actions{gap:2px}
 }
+.progress{width:100%;gap:10px;text-align:left;color:var(--accent);justify-content:start;margin:-5px 0 15px;padding:9px 13px;background:#e6f2eb}
+.progress span{flex:1}.progress small,.scanInfo small{font-size:12px;letter-spacing:0}.progress b,.scanInfo strong{font-weight:580;font-size:13px}
+.counts{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+.counts button{background:#f0f5f2;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;font-size:13px;text-align:left}
+.counts button.picked{background:var(--deep);color:white}.counts b{font-size:20px;font-weight:580}.dir .tools select{width:220px}
+.reportTop button{flex-shrink:0}
+.reportTop{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.dir label:has(#sweep){max-width:330px}.dir #summary>.textlink{margin-top:6px}
+.dir details a{display:inline;overflow-wrap:anywhere}.dir details small{margin-left:0}
+@media(max-width:950px){.counts{grid-template-columns:repeat(3,1fr)}.dir .tools{display:grid;grid-template-columns:1fr 1fr}.dir .search{grid-column:1/-1}.dir .tools select{width:100%;max-width:100%;font-size:14px}.counts button{padding:10px;font-size:12px}}
+@media(max-width:380px){.sourceTabs button{font-size:12px;padding-inline:8px}.counts button{font-size:11px;padding:8px}.dir .tools{grid-template-columns:1fr}.reportTop button{padding:0 10px}}
+.card .open{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:13px 14px}
+.card{align-items:flex-start}
+.card .save{margin-top:17px}
+.metrics{display:grid;grid-column:2/-1;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;border-top:1px solid #e5ebe6;padding-top:11px;width:100%;min-width:0}
+.metrics>span{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.metrics small{font-size:11.5px;font-weight:460}
+.metrics b{font-size:13px;line-height:1.35;letter-spacing:-.01em;font-weight:570;overflow-wrap:anywhere;max-width:100%}
+.metrics .money{color:var(--accent)}
+.metrics .unknown{color:#75837e;font-weight:460}
+.prelim{background:#f1f6f2;padding:15px;border-radius:12px}
+.prelim .metrics{border:0;padding:0;grid-template-columns:1fr 1fr;gap:13px}
+.detail .prelim p{font-size:13px;margin-top:13px;line-height:1.45}
+@media(max-width:1110px){.card .open{grid-template-columns:40px minmax(0,1fr);gap:11px 14px}.metrics{grid-column:1/-1;gap:10px 8px}}
+@media(max-width:710px){.card .open{grid-template-columns:36px minmax(0,1fr);gap:9px 11px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:10px;margin-top:2px;gap:9px 16px}.metrics small{font-size:12px}.metrics b{font-size:14px}.card .save{margin-top:0}.card .aside{grid-column:2/-1}.bits{margin-top:0}.card .desc{gap:3px}.card .open{padding-bottom:16px}}
+
+.priority{--tone:#086e62;margin-top:20px;scroll-margin-top:95px}
+.priority.rank1{--tone:#a95718}.priority.rank2{--tone:#735499}
+.priority .line{justify-content:space-between}
+.priority p{font-size:14px;margin:12px 0;color:var(--muted);line-height:1.45}
+.priority .hint{font-size:12px;margin-bottom:0}
+.rankTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:#eff3ef;padding:4px;border-radius:14px;margin-top:14px}
+.rankTabs button{color:#50665d;min-height:44px}
+.rankTabs [aria-pressed=true]{background:var(--tone);color:white;box-shadow:0 2px 6px #01251c12}
+.rankRow{display:grid;grid-template-columns:minmax(0,1fr) 54px;align-items:center;gap:18px;border-top:1px solid var(--line)}
+.rankLead{display:grid;justify-content:stretch;gap:3px;padding:13px 0;text-align:left;min-width:0;font-size:15px;overflow-wrap:anywhere}
+.rankLead span{font-size:14px;font-weight:450}
+.rankLead i{display:block;background:#edf0ed;border-radius:5px;height:7px;overflow:hidden;margin:5px 0 2px}
+.rankLead em{height:100%;display:block;border-radius:5px;background:var(--tone)}
+.rankRow small{font-size:12px;font-weight:460;letter-spacing:0}
+.rankRow [data-do=rate]{color:var(--tone);background:color-mix(in srgb,var(--tone) 8%,white);flex-direction:column;gap:0;min-height:55px}
+.rankRow [data-do=rate] b{font-size:20px;font-weight:630;line-height:1.2}
+.rankRow [data-do=rate] small{color:inherit}
+.rankLead:hover b{text-decoration:underline}
+.banner .rankLink{color:#c4f8df;min-height:36px;margin-top:5px;gap:6px}
+@media(max-width:710px){.priority{margin-top:13px;scroll-margin-top:74px}.rankTabs button{font-size:13px}.rankRow{gap:11px}.rankLead{font-size:14px}.rankLead span{font-size:13px}.priority p{font-size:13px}.banner .rankLink{font-size:13px;margin-bottom:-6px}.rankLead small{font-size:11.5px}}
+@media(max-width:380px){.rankTabs button{font-size:11.5px}.priority{padding:13px}.rankTabs{gap:2px;padding:3px}}
+
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

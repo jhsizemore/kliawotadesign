@@ -1,3 +1,5 @@
+import { Sweeps } from './workscanner-sweeps.mjs';
+import { reviewDigest } from './workscanner-trust.mjs';
 import { setupDigest } from './workscanner-setup.mjs';
 import { feeds, collect, vila } from './workscanner-feeds.mjs';
 
@@ -53,7 +55,8 @@ const stages=['New','Pursuing','Submitted','Won','Lost','Passed'];
 const categories=['Design','Editorial','Tender','Job','Proposal','Competition','Licensing','Retainer','Other'];
 const fit=['Check fit','Ready','Needs approval','On hold','Excluded'];
 const done=s=>['Submitted','Won','Lost'].includes(s);
-const fields={buyer:220,title:400,category:30,fit:24,region:100,stage:16,fee:300,source:160,url:1600,receipt:1600,reference:150,notes:6500,next:500,found:10,due:10,time:5,sent:10,follow:10,group:150};
+const scoreKeys=['applyScore','researchScore','wildScore'];
+const fields={applyScore:3,researchScore:3,wildScore:3,buyer:220,title:400,category:30,fit:24,region:100,stage:16,fee:300,bid:110,effort:80,window:120,dueNote:90,basis:650,source:160,url:1600,receipt:1600,reference:150,notes:6500,next:500,found:10,due:10,time:5,sent:10,follow:10,group:150};
 function validUrl(s,mail=false){
   try{const u=new URL(s);return !u.username && !u.password && (['http:','https:'].includes(u.protocol)||(mail && u.protocol==='mailto:')) && !/[\r\n]/.test(s)}
   catch{return false}
@@ -66,6 +69,7 @@ function clean(o,old){
     check(val.length<=max,'Shorten '+field+' to '+max+' characters.');
     job[field]=val;
   }
+  for(const key of scoreKeys)check(!job[key]||/^(100|[1-9]?\d)$/.test(job[key]),'Enter a whole score from 0 to 100.');
   job.stage||='New';job.fit||='Check fit';job.category||='Other';job.found||=vila();job.source||='Manual';
   check(job.buyer && job.title,'Enter a buyer and a title.');
   check(stages.includes(job.stage)&&categories.includes(job.category)&&fit.includes(job.fit),'Invalid stage, category or review status.');
@@ -100,6 +104,7 @@ export class Workscanner {
     this.sql=ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS config(k TEXT PRIMARY KEY, v TEXT NOT NULL); CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions(k TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS scans(at TEXT PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS audits(id TEXT PRIMARY KEY,body TEXT NOT NULL)');
   }
+  get sweeps(){return this._sweeps||=new Sweeps(this)}
   get(k){return JSON.parse(this.sql.exec('SELECT v FROM config WHERE k=?',k).toArray()[0]?.v||'null')}
   put(k,v){this.sql.exec('INSERT OR REPLACE INTO config VALUES(?,?)',k,JSON.stringify(v))}
   jobs(){return this.sql.exec('SELECT body FROM jobs').toArray().map(r=>JSON.parse(r.body))}
@@ -109,7 +114,7 @@ export class Workscanner {
     const seen=new Set(this.jobs().flatMap(keys));
     let added=0;
     for(const o of list){
-      const j=clean(restricted?{...o,stage:'New',fit:'Check fit',receipt:''}:o);
+      const j=clean(restricted?{...o,stage:'New',fit:'Check fit',receipt:'',applyScore:'',researchScore:'',wildScore:''}:o);
       const k=keys(j);
       if(k.some(x=>seen.has(x)))continue;
       this.save(j);k.forEach(x=>seen.add(x));added++;
@@ -122,7 +127,9 @@ export class Workscanner {
     await this.store.setAlarm(next);
   }
   async alarm(){
+    if(this.get('queue'))return this.sweeps.step();
     await this.schedule();
+    await this.sweeps.begin();
     await this.scan();
   }
   async scan(){
@@ -152,14 +159,14 @@ export class Workscanner {
   async handle(req){
     const action=new URL(req.url).pathname.slice((ROOT+'/api/').length);
     const post=req.method==='POST';
-    check(post||['state','directory','audit'].includes(action),'Method not allowed.',405);
+    check(post||['state','directory','audit','sweep'].includes(action),'Method not allowed.',405);
     const cookies=Object.fromEntries((req.headers.get('Cookie')||'').split(/;\s*/).map(s=>s.split('=')));
     const [session,device]=await Promise.all([digest(cookies.ws_session||''),digest(cookies.ws_device||'')]);
     let b={};
     if(post){
-      check(Number(req.headers.get('content-length')||0)<2000000,'Upload exceeds 2 MB.',413);
+      check(Number(req.headers.get('content-length')||0)<3800000,'Upload exceeds 3.8 MB.',413);
       const raw=await req.text();
-      check(raw.length<2000000,'Upload exceeds 2 MB.',413);
+      check(raw.length<3800000,'Upload exceeds 3.8 MB.',413);
       try{b=JSON.parse(raw)}catch{check(false,'Expected JSON.')}
       check(b&&typeof b==='object','Expected JSON.');
     }
@@ -215,6 +222,11 @@ export class Workscanner {
       });
       return reply({ok:true},200,[cookie('ws_session',newToken,age),...(changing?[cookie('ws_device','',0)]:[])]);
     }
+    if(action==='review'){
+      check(matches(await digest(req.headers.get('X-Review-Key')||''),reviewDigest),'Invalid review credential.',403);
+      const out=await this.sweeps.review(b,digest);
+      return reply(out);
+    }
     if(action==='inbox'){
       check(matches(await digest(req.headers.get('X-Scanner-Key')||''),auth.feed),'Invalid import key.',403);
       return reply(this.store.transactionSync(()=>this.ingest(b.jobs,true)));
@@ -227,8 +239,9 @@ export class Workscanner {
     this.requireSession(session);
     if(action==='state'){
       const scans=this.sql.exec('SELECT * FROM scans ORDER BY at DESC LIMIT 90').toArray().map(r=>({at:r.at,report:JSON.parse(r.body)}));
-      return reply({signedIn:true,starter:!!auth.device,jobs:this.jobs(),scans,audits:this.sql.exec('SELECT id FROM audits ORDER BY id DESC').toArray().map(r=>r.id)});
+      return reply({signedIn:true,sweeps:this.sweeps.history(),starter:!!auth.device,jobs:this.jobs(),scans,audits:this.sql.exec('SELECT id FROM audits ORDER BY id DESC').toArray().map(r=>r.id)});
     }
+    if(action==='sweep')return reply(this.sweeps.rows(new URL(req.url).searchParams.get('id')||''));
     if(action==='directory')return reply(this.get('directory'));
     if(action==='audit')return reply(JSON.parse(this.sql.exec('SELECT body FROM audits WHERE id=?',new URL(req.url).searchParams.get('id')||'').toArray()[0]?.body||'[]'));
     if(action==='audit-import'){
@@ -251,7 +264,29 @@ export class Workscanner {
     if(action==='scan'){
       const last=this.sql.exec('SELECT at FROM scans ORDER BY at DESC LIMIT 1').toArray()[0];
       check(!last||Date.now()-Date.parse(last.at)>60000,'Please wait a minute between scans.',429);
-      return reply(await this.scan());
+      const sweep=await this.sweeps.begin();
+      return reply({...await this.scan(),sweep});
+    }
+    if(action==='planning'){
+      check(Array.isArray(b.rows)&&b.rows.length<=600,'Invalid list.');
+      return reply(this.store.transactionSync(()=>{
+        const jobs=new Map(this.jobs().map(j=>[j.id,j]));
+        let updated=0;
+        for(const r of b.rows){
+          const old=jobs.get(r.id);
+          if(!old||old.rev!==r.rev)continue;
+          jobs.delete(r.id);
+          const data={...old};
+          let changed=false;
+          for(const k of ['bid','fee','effort','basis','dueNote','window','due']){
+            if(!old[k]&&r[k]&&!(k==='due'&&old.dueNote||k==='dueNote'&&old.due)){
+              data[k]=r[k];changed=true;
+            }
+          }
+          if(changed){this.save(clean(data,old));updated++}
+        }
+        return {updated};
+      }));
     }
     if(action==='import')return reply(this.store.transactionSync(()=>this.ingest(b.jobs)));
     if(action==='save'||action==='delete'){
