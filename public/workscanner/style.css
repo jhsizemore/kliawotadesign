@@ -423,4 +423,35 @@ dd{text-align:right;margin:0;font-weight:500}
   .shelfIntro{flex-wrap:wrap}
   .shelfIntro button{width:100%}
 }
+.reviewOrder{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:0 0 12px}
+.reviewOrder h2{margin:0;min-width:0;flex-wrap:wrap;gap:6px}
+.reviewOrder label{display:flex;align-items:center;gap:7px;color:var(--muted);margin-left:auto;flex:none;font-size:13px}
+.reviewOrder select{width:auto;min-height:44px;padding:8px 34px 8px 12px;color:var(--deep);font-weight:560;font-size:14px}
+.orderHint{font-size:13px;margin:-2px 0 13px;line-height:1.45}
+.reviewCard{display:block;padding-right:0}
+.reviewCard .open{width:100%;padding:18px 18px 13px}
+.reviewCard .buyer{padding-right:0}
+.reviewActions{display:flex;justify-content:flex-end;gap:10px;padding:0 18px 14px}
+.reviewActions button{min-width:112px;gap:7px}
+.reviewActions [data-do=pass]{color:#4c615e}
+.reviewActions [data-do=pursue]{background:#e4f5ee;border-color:#c9e8db;color:var(--accent)}
+#toast:has(button){display:flex;align-items:center;gap:14px;padding:5px 7px 5px 18px;pointer-events:auto}
+#toast button{padding:0 13px;color:#c4f8df;background:#ffffff12}
+@media(hover:hover){
+  .reviewActions [data-do=pass]:hover{background:#fdf1eb;border-color:#efcfc1;color:#964327}
+  .reviewActions [data-do=pursue]:hover{background:#ceefdf}
+  #toast button:hover{background:#ffffff26}
+}
+@media(max-width:710px){
+  .reviewCard .open{padding:14px 13px 13px}
+  .reviewActions{padding:0 13px 13px;gap:9px}
+  .reviewActions button{flex:1;min-width:0}
+  .reviewOrder label>.icon{display:none}
+  .reviewOrder{margin-bottom:10px}
+  .reviewOrder select{font-size:16px;padding-left:10px}
+}
+@media(max-width:370px){
+  .reviewOrder label span{display:none}
+  .reviewOrder label>.icon{display:block}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

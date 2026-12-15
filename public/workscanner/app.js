@@ -28,9 +28,32 @@ const ib=(name,label,glyph,cls='bare')=>button(name,'',glyph,cls,`title="${label
 const link=(s,label)=>s&&/^(https?:\/\/|mailto:)/i.test(s)?`<a href="${html(s)}" target="_blank" rel="noopener noreferrer" class="textlink">${html(label)} ${icon('ArrowUpRight',16)}</a>`:'';
 const note=(title,body='')=>`<div class="blank">${icon('Inbox',30)}<strong>${html(title)}</strong><p>${html(body)}</p></div>`;
 let state={},directory=[],auditRows=[],auditId='',tab=0,q='',scope='New',kind='',sort='Newest',date='',filterFit='',visible=24,status='',range='All time',timer,selectedId='',loginError='',actionBusy=false;
-function message(text){
+const standardSorts=['Newest','Deadline','Buyer'];
+const reviewSorts=['Newest','Best fit','Deadline','Least effort','Buyer','Category'];
+const reviewing=()=>tab===0&&scope==='New';
+const sortKey='workscanner.newOrder';
+let reviewSort='Newest';
+try{
+  const saved=localStorage.getItem(sortKey);
+  if(reviewSorts.includes(saved))reviewSort=saved;
+}catch{}
+sort=reviewSort;
+function setSort(value){
+  sort=value;visible=24;
+  if(reviewing()){
+    reviewSort=value;
+    try{localStorage.setItem(sortKey,value)}catch{}
+  }
+}
+function message(text,undo){
   clearTimeout(timer);toast.textContent=text;toast.hidden=false;
-  timer=setTimeout(()=>toast.hidden=true,3500);
+  if(undo){
+    const btn=document.createElement('button');
+    btn.type='button';btn.textContent='Undo';
+    btn.addEventListener('click',()=>run(btn,undo));
+    toast.append(btn);
+  }
+  timer=setTimeout(()=>{toast.hidden=true;toast.replaceChildren()},undo?8000:3500);
 }
 function showError(e){
   const el=modal.open?modal.querySelector('[role=alert]'):app.querySelector('[role=alert]');
@@ -47,7 +70,7 @@ async function api(path,body){
   }
   return json;
 }
-function signOutLocal(){state={};visibleAside=[];clearTimeout(pollId);sweepRows=[];sweepKey='';loadingSweep='';sweepView='UN directory';directory=[];auditRows=[];auditId='';modal.close();modal.innerHTML='';toast.hidden=true;reset(0)}
+function signOutLocal(){state={};visibleAside=[];clearTimeout(pollId);sweepRows=[];sweepKey='';loadingSweep='';sweepView='UN directory';directory=[];auditRows=[];auditId='';modal.close();modal.innerHTML='';toast.hidden=true;toast.replaceChildren();reset(0)}
 async function refresh(){
   const data=await api('state');
   if(!data.signedIn)signOutLocal();
@@ -70,7 +93,7 @@ function login(){
   paint(app);loginError='';
 }
 function reset(t){
-  tab=t;q=kind=date=status=coverageGroup=filterFit='';scope=tab===0?'New':'All';sort=tab===1?'Deadline':'Newest';visible=24;
+  tab=t;q=kind=date=status=coverageGroup=filterFit='';scope=tab===0?'New':'All';sort=tab===0?reviewSort:tab===1?'Deadline':'Newest';visible=24;
 }
 function go(t){reset(t);modal.close();render();window.scrollTo(0,0)}
 function render(){
@@ -176,13 +199,17 @@ async function moveAside(rows,aside){
 }
 function card(j){
   const due=sent(j)?dueText(j):'';
-  return `<article class="card${j.shelved?' parked':''}" data-id="${j.id}">
+  const decide=!j.shelved&&j.stage==='New';
+  return `<article class="card${j.shelved?' parked':decide?' reviewCard':''}" data-id="${j.id}">
    <button class="open" data-do="detail">${badgeIcon(j)}<span class="desc">
    <span class="buyer">${html(j.buyer)}</span><strong>${html(j.title)}</strong>
    <span class="bits"><span>${html(j.category)}</span>${j.region?`<span>${html(j.region)}</span>`:''}</span>
    ${j.stage==='Pursuing'&&j.next?`<span class="next">${html(j.next)}</span>`:''}
    </span><span class="aside">${badge(j)}${due?`<span class="due ${j.follow&&j.follow<=today()?'urgent':''}">${icon('Clock3',14)}${html(due)}</span>`:''}</span>${metrics(j)}</button>
-   ${j.shelved?`<div class="parkActions"><small>${html(j.stage)} · Set aside ${short(j.shelved)}</small>${button('restore','<span>Reactivate</span>','Undo2','light')}</div>`:j.stage==='New'?ib('pursue','Pursue '+html(j.buyer),'Bookmark','save'):ib('detail','Open '+html(j.buyer),'ChevronRight','save arrow')}
+   ${j.shelved?`<div class="parkActions"><small>${html(j.stage)} · Set aside ${short(j.shelved)}</small>${button('restore','<span>Reactivate</span>','Undo2','light')}</div>`:decide?`<div class="reviewActions" role="group" aria-label="Review ${html(j.title)}">
+     ${button('pass','<span>Pass</span>','X','light',`aria-label="Pass on ${html(j.title)}"`)}
+     ${button('pursue','<span>Pursue</span>','Bookmark','light',`aria-label="Pursue ${html(j.title)}"`)}
+   </div>`:ib('detail','Open '+html(j.buyer),'ChevronRight','save arrow')}
   </article>`;
 }
 function agenda(full=false){
@@ -203,10 +230,47 @@ function work(root){
   const parked=state.jobs.length-jobs.length;
   const scopes=[['New','All leads','Passed','Set aside'],['All','Needs approval','Check fit'],['All','Awaiting','Follow up','Won','Lost']][tab];
   root.innerHTML=hero(tabs[tab],titles[tab])+`<div class="workspace"><section class="stack">
-    <div class="tools"><label class="search">${icon('Search',19)}<input id="query" type="search" aria-label="Search opportunities" placeholder="${scope==='Set aside'?'Search set aside':'Search leads'}" value="${html(q)}"></label>${button('filters',`<span>Filters</span>${kind||date||filterFit||sort!==(tab===1?'Deadline':'Newest')?' •':''}`,'SlidersHorizontal','light','aria-label="Filters"')}${tab===0?ib('scan','Scan all sources now','RefreshCw','light'):''}</div>
+    <div class="tools"><label class="search">${icon('Search',19)}<input id="query" type="search" aria-label="Search opportunities" placeholder="${scope==='Set aside'?'Search set aside':'Search leads'}" value="${html(q)}"></label>${button('filters',`<span>Filters</span>${kind||date||filterFit||!reviewing()&&sort!==(tab===1?'Deadline':'Newest')?' •':''}`,'SlidersHorizontal','light','aria-label="Filters"')}${tab===0?ib('scan','Scan all sources now','RefreshCw','light'):''}</div>
     <div class="modes ${tab===0?'dailyModes':''}">${scopes.map(s=>button('scope',s==='Set aside'?`Set aside <b>${parked}</b>`:s,s==='Set aside'?'Archive':'',scope===s?'chosen':'',`data-scope="${s}" aria-pressed="${scope===s}"`)).join('')}${tab===0?button('agenda','Upcoming','CalendarClock','upcoming','aria-label="Upcoming deadlines"'):''}</div>
     ${tab===0&&scope!=='Set aside'?progress():''}<div id="results"></div></section>${agenda()}</div>`;
   results();paint(root);
+}
+// Compare the upper end of an explicit workday range. Application time and
+// weekly commitments aren't comparable to the effort for a whole project.
+function workdays(j){
+  const t=(j.effort||'').trim();
+  if(/to apply|per week|\/week|weekly|full[- ]time|part[- ]time|days? in budget/i.test(t))return Infinity;
+  const m=/^(?:est\.?\s*|≤\s*)?(\d+(?:\.\d+)?)\s*(?:(?:[–—-]|to)\s*(\d+(?:\.\d+)?)\s*)?(?:work\s*)?days?\b/i.exec(t);
+  return m?Number(m[2]||m[1]):Infinity;
+}
+// Only compare like-for-like USD project budgets with the studio's hourly range.
+// Never treat a bid estimate, salary, prize or unknown currency as a client budget.
+function budgetFit(j,days){
+  if(!Number.isFinite(days)||days<=0||j.category==='Job'||/per |\/|weekly|monthly|annually|each|salary/i.test(j.effort+' '+j.fee))return 0;
+  const m=/^(?:USD\s*|US\$\s*|\$(?=[\d, .–—-]+USD\b))([\d,]+)(?:\s*[–—-]\s*\$?([\d,]+))?(?:\s*USD)?$/i.exec(j.fee.trim());
+  if(!m)return 0;
+  const hourly=Number((m[2]||m[1]).replaceAll(',',''))/(8*days);
+  return hourly>=150?12:hourly>=70?8:hourly<70?-10:0;
+}
+// Inbox ordering only. The three chart ratings stay independent.
+function bestFit(j,at){
+  if(j.due&&j.due+'T'+(j.time||'23:59')<at)return -200;
+  if(j.fit==='Excluded'||j.fit==='On hold')return -100;
+  const text=j.title+' '+j.region;
+  const local=/\b(?:vanuatu|port vila|efate)\b/i.test(text);
+  const pacific=/\b(?:pacific|fiji|samoa|tonga|solomon islands|papua new guinea|kiribati|tuvalu|nauru|palau|micronesia|marshall islands|cook islands|niue|new caledonia)\b/i.test(text);
+  const design=j.category==='Design'||/\b(?:illustrat|infograph|graphic|brand|design|layout|typeset|logo|packaging|visual identity|publication|brochure|annual report|toolkit|cover art|poster|typograph)/i.test(j.title);
+  const speculative=['Competition','Proposal'].includes(j.category)||/prize only|unpaid|no guaranteed (?:fee|pay)/i.test(j.fee);
+  const budget=/\d/.test(j.fee)&&!/unconfirmed|unknown|proposed|estimated|entry fee|undisclosed/i.test(j.fee);
+  const days=workdays(j);
+  return (design?24:0)+(local?22:pacific?14:0)+(j.url?6:0)
+    +(j.fit==='Ready'?20:j.fit==='Needs approval'?-6:0)
+    +(speculative?-30:budget?18+budgetFit(j,days):0)+(days<=1?10:days<=3?7:days<=5?4:0);
+}
+function reviewHeader(heading){
+  return `<div class="reviewOrder">${heading}<label>${icon('ArrowDownUp',16)}<span>Sort by</span>
+    <select id="newSort" aria-label="Sort new opportunities by">${opt(reviewSorts,sort)}</select></label></div>
+    ${sort==='Best fit'?'<p class="orderHint">Paid design work, Pacific briefs and short, ready projects rank higher. Closed leads come last.</p>':''}`;
 }
 function results(){
   const viewingAside=tab===0&&scope==='Set aside';
@@ -214,22 +278,38 @@ function results(){
   const key=tab===2?'sent':'found';
   const active=[kind,date&&short(date),filterFit].filter(Boolean);
   a=a.filter(j=>(!date||j[key]===date)&&(!kind||j.category===kind)&&(!filterFit||j.fit===filterFit)&&(!q||[j.title,j.buyer,j.notes,j.region,j.source,j.reference,j.next,j.category,j.fee,j.stage].join(' ').toLowerCase().includes(q.toLowerCase())));
-  const sorted=sort==='Deadline'||scope==='Follow up';
+  const order=scope==='Follow up'?'Deadline':sort;
   const byDate=j=>(sent(j)?j.follow:j.due)||'9999-12-31';
-  a.sort((a,b)=>sorted?byDate(a).localeCompare(byDate(b))||(a.time||'24').localeCompare(b.time||'24'):sort==='Buyer'?a.buyer.localeCompare(b.buyer):b[key].localeCompare(a[key])||byDate(a).localeCompare(byDate(b))||a.source.localeCompare(b.source,undefined,{numeric:true}));
+  const deadline=(a,b)=>byDate(a).localeCompare(byDate(b))||(a.time||'24').localeCompare(b.time||'24');
+  const newest=(a,b)=>b[key].localeCompare(a[key])||deadline(a,b)||a.source.localeCompare(b.source,undefined,{numeric:true})||a.title.localeCompare(b.title);
+  const at=now().slice(0,16);
+  const scores=order==='Best fit'?new Map(a.map(j=>[j,bestFit(j,at)])):null;
+  const compare={
+    'Best fit':(a,b)=>scores.get(b)-scores.get(a)||deadline(a,b)||newest(a,b),
+    'Least effort':(a,b)=>workdays(a)-workdays(b)||newest(a,b),
+    Deadline:deadline,Buyer:(a,b)=>a.buyer.localeCompare(b.buyer),
+    Category:(a,b)=>a.category.localeCompare(b.category)||newest(a,b),
+    Newest:newest
+  };
+  a.sort(compare[order]);
+  const group=j=>order==='Deadline'?byDate(j):order==='Newest'?j[key]:order==='Category'?j.category:
+    order==='Buyer'?'A–Z':order==='Least effort'?(isFinite(workdays(j))?'Shortest first':'No estimate'):'Top picks';
+  const counts=new Map();
+  for(const j of a)counts.set(group(j),(counts.get(group(j))||0)+1);
   let prev='',out='';
   for(const j of a.slice(0,visible)){
-    const k=sorted?byDate(j):sort==='Buyer'?'name':j[key];
+    const k=group(j);
     if(k!==prev){
       if(prev)out+='</div>';
-      const label=k==='name'?'A–Z':k==='9999-12-31'?'No date set':`${dayText(k)}${k===today()||k===offset(-1)?' · '+short(k):''}`;
-      out+=`<div class="group"><h2>${label}<span>${a.filter(x=>(sorted?byDate(x):sort==='Buyer'?'name':x[key])===k).length}</span></h2>`;
+      const label=k==='9999-12-31'?'No date set':/^\d{4}-/.test(k)?`${dayText(k)}${k===today()||k===offset(-1)?' · '+short(k):''}`:k;
+      const heading=`<h2>${html(label)}<span>${counts.get(k)}</span></h2>`;
+      out+=`<div class="group">${reviewing()&&!prev?reviewHeader(heading):heading}`;
       prev=k;
     }
     out+=card(j);
   }
   $('#results').innerHTML=(viewingAside?shelfHeading(a,!!(active.length||q)):'')+(active.length?button('clear',active.map(html).join(' · '),'X','clear'):'')+
-    (out?out+'</div>':note(q||active.length?'No matches':viewingAside?'Nothing set aside':'Nothing here yet',q||active.length?'Try another search or clear the filters.':viewingAside?'Open a lead and tap Set aside to save it here.':'Add a lead or update an opportunity’s status.'))+
+    (out?out+'</div>':(reviewing()?reviewHeader(''):'')+note(q||active.length?'No matches':viewingAside?'Nothing set aside':'Nothing here yet',q||active.length?'Try another search or clear the filters.':viewingAside?'Open a lead and tap Set aside to save it here.':'Add a lead or update an opportunity’s status.'))+
     (a.length>visible?button('more',`Show more · ${a.length-visible} remaining`,'ChevronDown','light more'):'');
 }
 const rankings=[
@@ -434,7 +514,7 @@ function filters(){
   sheet('Filters',`<form id="filters"><label>${tab===2?'Submitted':'Discovered'} on<input type="date" name="date" max="${today()}" value="${date}"></label>
     <label>Category<select name="kind"><option value="">All categories</option>${opt(kinds,kind)}</select></label>
     <label>Review<select name="fit"><option value="">All reviews</option>${opt(fits,filterFit)}</select></label>
-    <label>Sort by<select name="sort">${opt(['Newest','Deadline','Buyer'],sort)}</select></label>
+    <label>Sort by<select name="sort">${opt(reviewing()?reviewSorts:standardSorts,sort)}</select></label>
     <div class="formfoot">${button('clear','Reset')}<button class="primary">Apply filters</button></div></form>`);
 }
 function job(){return state.jobs.find(j=>j.id===selectedId)}
@@ -495,7 +575,9 @@ async function save(j,change){
   if(j?.id)state.jobs=state.jobs.map(x=>x.id===j.id?result.job:x);
   else state.jobs.unshift(result.job);
   modal.close();render();
-  message(Object.keys(change).some(k=>k.endsWith('Score'))?'Rating saved':`Saved · ${result.job.stage}`);
+  if(change.stage==='Passed'&&['New','Pursuing'].includes(j?.stage)){
+    message('Moved to Passed',()=>save(result.job,{stage:j.stage}));
+  }else message(Object.keys(change).some(k=>k.endsWith('Score'))?'Rating saved':`Saved · ${result.job.stage}`);
 }
 async function handleAction(el){
   const action=el.dataset.do;
@@ -506,7 +588,7 @@ async function handleAction(el){
     case 'reveal':{const input=el.previousElementSibling,on=input.type==='password';input.type=on?'text':'password';el.innerHTML=icon(on?'EyeOff':'Eye');el.setAttribute('aria-label',on?'Hide password':'Show password');el.title=el.getAttribute('aria-label');break}
     case 'home':go(0);break;
     case 'nav':go(Number(el.dataset.tab));break;
-    case 'day':reset(0);date=el.dataset.date;scope='All leads';render();window.scrollTo(0,0);break;
+    case 'day':reset(0);date=el.dataset.date;scope='All leads';sort='Newest';render();window.scrollTo(0,0);break;
     case 'priorities':rankLimit=5;go(3);showRanks();break;
     case 'ranking':rankIndex=Number(el.dataset.index);rankLimit=5;showRanks();break;
     case 'rank-more':rankLimit+=10;$('#priorities').outerHTML=priorityChart();break;
@@ -518,6 +600,10 @@ async function handleAction(el){
     case 'scope':{
       const next=el.dataset.scope;
       if((scope==='Set aside')!==(next==='Set aside')){q=date=filterFit=kind='';sort='Newest'}
+      if(tab===0&&scope!==next){
+        if(next==='New')sort=reviewSort;
+        else if(scope==='New')sort='Newest';
+      }
       scope=next;visible=24;render();break;
     }
     case 'shelve':case 'restore':await moveAside([{id:j.id,rev:j.rev}],action==='shelve');break;
@@ -548,7 +634,7 @@ async function handleAction(el){
     case 'bucket':status=status===el.dataset.scope?'':el.dataset.scope;$('#coverage').value=status;visible=24;listSources();break;
     case 'report':report();break;
     case 'sources':sweepView='Feeds';go(4);break;
-    case 'clear':date=kind=q=filterFit='';sort=tab===1?'Deadline':'Newest';modal.close();render();break;
+    case 'clear':date=kind=q=filterFit='';if(!reviewing()||modal.open)setSort(tab===1?'Deadline':'Newest');modal.close();render();break;
     case 'more':visible+=30;results();break;
     case 'dir-more':visible+=40;listSources();break;
     case 'detail':detail(j);break;
@@ -592,7 +678,7 @@ async function handleForm(f){
   }
   if(f.id==='rate'){await save(job(),{[rankings[rankIndex].key]:data.score});showRanks()}
   if(f.id==='edit')await save(job(),data);
-  if(f.id==='filters'){kind=data.kind;date=data.date;filterFit=data.fit;sort=data.sort;visible=24;modal.close();render()}
+  if(f.id==='filters'){kind=data.kind;date=data.date;filterFit=data.fit;setSort(data.sort);modal.close();render()}
   if(f.id==='import'||f.id==='audit'){
     if(data.file.size>1900000)throw Error('Select a file smaller than 1.9 MB.');
     const raw=await data.file.text();
@@ -627,6 +713,10 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target;
+  if(el.id==='newSort'){
+    setSort(el.value);results();
+    $('#newSort').focus({preventScroll:true});
+  }
   if(el.id==='range'){range=el.value;render()}
   if(el.id==='coverage'){status=el.value;visible=24;listSources()}
   if(el.id==='sweep'){sweepKey=el.value;coverageGroup=status=q='';visible=24;render()}
