@@ -56,7 +56,7 @@ const categories=['Design','Editorial','Tender','Job','Proposal','Competition','
 const fit=['Check fit','Ready','Needs approval','On hold','Excluded'];
 const done=s=>['Submitted','Won','Lost'].includes(s);
 const scoreKeys=['applyScore','researchScore','wildScore'];
-const fields={applyScore:3,researchScore:3,wildScore:3,buyer:220,title:400,category:30,fit:24,region:100,stage:16,fee:300,bid:110,effort:80,window:120,dueNote:90,basis:650,source:160,url:1600,receipt:1600,reference:150,notes:6500,next:500,found:10,due:10,time:5,sent:10,follow:10,group:150};
+const fields={shelved:10,applyScore:3,researchScore:3,wildScore:3,buyer:220,title:400,category:30,fit:24,region:100,stage:16,fee:300,bid:110,effort:80,window:120,dueNote:90,basis:650,source:160,url:1600,receipt:1600,reference:150,notes:6500,next:500,found:10,due:10,time:5,sent:10,follow:10,group:150};
 function validUrl(s,mail=false){
   try{const u=new URL(s);return !u.username && !u.password && (['http:','https:'].includes(u.protocol)||(mail && u.protocol==='mailto:')) && !/[\r\n]/.test(s)}
   catch{return false}
@@ -77,10 +77,12 @@ function clean(o,old){
   check(!job.receipt||validUrl(job.receipt),'Use an http or https receipt link.');
   if(done(job.stage))job.sent ||= old?.sent || vila();
   else job.sent=job.group='';
-  for(const k of ['found','sent','due','follow']){
+  if(old)job.shelved=old.shelved||'';
+  for(const k of ['found','sent','due','follow','shelved']){
     const s=job[k];
     if(s)check(/^\d{4}-\d\d-\d\d$/.test(s)&&isFinite(Date.parse(s))&&new Date(s).toISOString().startsWith(s),'Invalid date for '+k+'.');
   }
+  check(job.shelved<=vila(),'Invalid set-aside date.');
   check(job.found<=vila() && job.sent<=vila() && (!job.sent||job.sent>=job.found),'Check the discovery and submission dates.');
   check(!job.time||(job.due && /^([01]\d|2[0-3]):[0-5]\d$/.test(job.time)),'Add a closing date for this time.');
   job.id=old?.id||crypto.randomUUID();
@@ -114,7 +116,7 @@ export class Workscanner {
     const seen=new Set(this.jobs().flatMap(keys));
     let added=0;
     for(const o of list){
-      const j=clean(restricted?{...o,stage:'New',fit:'Check fit',receipt:'',applyScore:'',researchScore:'',wildScore:''}:o);
+      const j=clean(restricted?{...o,stage:'New',fit:'Check fit',receipt:'',shelved:'',applyScore:'',researchScore:'',wildScore:''}:o);
       const k=keys(j);
       if(k.some(x=>seen.has(x)))continue;
       this.save(j);k.forEach(x=>seen.add(x));added++;
@@ -266,6 +268,23 @@ export class Workscanner {
       check(!last||Date.now()-Date.parse(last.at)>60000,'Please wait a minute between scans.',429);
       const sweep=await this.sweeps.begin();
       return reply({...await this.scan(),sweep});
+    }
+    if(action==='shelf'){
+      check(typeof b.aside==='boolean'&&Array.isArray(b.rows)&&b.rows.length>0&&b.rows.length<=1000,'Select between 1 and 1,000 leads.');
+      return reply(this.store.transactionSync(()=>{
+        const byId=new Map(this.jobs().map(j=>[j.id,j]));
+        const now=new Date().toISOString();
+        const changed=[];
+        for(const item of b.rows){
+          const old=byId.get(item?.id);
+          check(old&&old.rev===item.rev&&!!old.shelved!==b.aside,'The selection changed. Refresh and try again.',409);
+          byId.delete(old.id);
+          const stored={...old,shelved:b.aside?vila():'',rev:old.rev+1,updated:now};
+          this.save(stored);
+          changed.push({id:stored.id,rev:stored.rev,shelved:stored.shelved,updated:now});
+        }
+        return {changed};
+      }));
     }
     if(action==='planning'){
       check(Array.isArray(b.rows)&&b.rows.length<=600,'Invalid list.');

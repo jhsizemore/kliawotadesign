@@ -45,7 +45,7 @@ async function api(path,body){
   }
   return json;
 }
-function signOutLocal(){state={};clearTimeout(pollId);sweepRows=[];sweepKey='';loadingSweep='';sweepView='UN directory';directory=[];auditRows=[];auditId='';modal.close();modal.innerHTML='';toast.hidden=true;reset(0)}
+function signOutLocal(){state={};visibleAside=[];clearTimeout(pollId);sweepRows=[];sweepKey='';loadingSweep='';sweepView='UN directory';directory=[];auditRows=[];auditId='';modal.close();modal.innerHTML='';toast.hidden=true;reset(0)}
 async function refresh(){
   const data=await api('state');
   if(!data.signedIn)signOutLocal();
@@ -147,19 +147,44 @@ function metrics(j){
  const x=plan(j);
  return `<span class="metrics">${[[x.dueLabel,x.deadline,x.urgent?'urgent':''],[x.label,x.value,'money'],[x.daysLabel,x.effort,''],['Time frame',x.windowText,'']].map(([label,v,style])=>`<span><small>${html(label)}</small><b class="${v==='Unknown'?'unknown':style}">${html(v)}</b></span>`).join('')}</span>`;
 }
+let visibleAside=[];
+const activeJobs=()=>state.jobs.filter(j=>!j.shelved);
+const destination=j=>sent(j)?'Submitted':j.stage==='Pursuing'?'Pursuing':j.stage==='Passed'?'Passed':'Daily scan';
+function shelfHeading(a,filtered){
+  visibleAside=a.map(({id,rev})=>({id,rev}));
+  return `<div class="shelfIntro"><div><b>${a.length} set aside</b><small>Reactivate to return to the original stage.</small></div>
+    ${a.length>1&&a.length<=1000?button('restore-list',filtered?'Reactivate matches':'Reactivate all','','light'):''}</div>`;
+}
+function confirmReturn(){
+  const n=visibleAside.length;
+  const selection=new Set(visibleAside.map(row=>row.id));
+  const items=state.jobs.filter(j=>selection.has(j.id));
+  const groups=[...new Set(items.map(destination))].map(key=>`${items.filter(j=>destination(j)===key).length} to ${key}`);
+  sheet('Reactivate '+n+' items?',`<p>${groups.join(' · ')}</p><p>This includes all ${n} matching records. Dates, notes and submission details will stay intact.</p>
+  <div class="formfoot">${button('close','Cancel')}${button('restore-confirm','Reactivate '+n,'Undo2','primary')}</div>`);
+}
+async function moveAside(rows,aside){
+  const {changed}=await api('shelf',{rows,aside});
+  const changes=new Map(changed.map(c=>[c.id,c]));
+  state.jobs=state.jobs.map(j=>changes.has(j.id)?{...j,...changes.get(j.id)}:j);
+  const item=state.jobs.find(j=>changes.has(j.id));
+  modal.close();
+  render();
+  message(aside?'Saved in Daily scan → Set aside':rows.length===1?'Returned to '+destination(item):rows.length+' items reactivated');
+}
 function card(j){
   const due=sent(j)?dueText(j):'';
-  return `<article class="card" data-id="${j.id}">
+  return `<article class="card${j.shelved?' parked':''}" data-id="${j.id}">
    <button class="open" data-do="detail">${badgeIcon(j)}<span class="desc">
    <span class="buyer">${html(j.buyer)}</span><strong>${html(j.title)}</strong>
    <span class="bits"><span>${html(j.category)}</span>${j.region?`<span>${html(j.region)}</span>`:''}</span>
    ${j.stage==='Pursuing'&&j.next?`<span class="next">${html(j.next)}</span>`:''}
    </span><span class="aside">${badge(j)}${due?`<span class="due ${j.follow&&j.follow<=today()?'urgent':''}">${icon('Clock3',14)}${html(due)}</span>`:''}</span>${metrics(j)}</button>
-   ${j.stage==='New'?ib('pursue','Pursue '+html(j.buyer),'Bookmark','save'):ib('detail','Open '+html(j.buyer),'ChevronRight','save arrow')}
+   ${j.shelved?`<div class="parkActions"><small>${html(j.stage)} · Set aside ${short(j.shelved)}</small>${button('restore','<span>Reactivate</span>','Undo2','light')}</div>`:j.stage==='New'?ib('pursue','Pursue '+html(j.buyer),'Bookmark','save'):ib('detail','Open '+html(j.buyer),'ChevronRight','save arrow')}
   </article>`;
 }
 function agenda(full=false){
-  const jobs=state.jobs;
+  const jobs=activeJobs();
   const list=jobs.filter(j=>['New','Pursuing'].includes(j.stage)&&j.due&&j.due+'T'+(j.time||'23:59')>=now().slice(0,16)||j.stage==='Submitted'&&j.follow)
     .map(j=>({...j,day:sent(j)?j.follow:j.due})).sort((a,b)=>a.day.localeCompare(b.day)||(a.time||'24').localeCompare(b.time||'24')).slice(0,full?undefined:5);
   const last=state.scans[0];
@@ -169,22 +194,24 @@ function agenda(full=false){
     ${button('sources','View sources','ArrowRight','textlink')}</section></aside>`;
 }
 function work(root){
-  const jobs=state.jobs;const newToday=jobs.filter(j=>j.found===today()).length;
+  const jobs=activeJobs();const newToday=jobs.filter(j=>j.found===today()).length;
   const submitted=jobs.filter(sent);
   const follow=jobs.filter(j=>j.stage==='Submitted'&&j.follow&&j.follow<=today()).length;
   const titles=[`${newToday} new ${newToday===1?'lead':'leads'} today · ${jobs.filter(j=>j.stage==='New').length} to review`,`${jobs.filter(j=>j.stage==='Pursuing').length} active projects · Deadlines in Port Vila time`,`${submitted.length} pitches · ${new Set(submitted.map(j=>j.group||j.id)).size} submissions · ${follow} follow-ups due`];
-  const scopes=[['New','All leads','Passed'],['All','Needs approval','Check fit'],['All','Awaiting','Follow up','Won','Lost']][tab];
+  const parked=state.jobs.length-jobs.length;
+  const scopes=[['New','All leads','Passed','Set aside'],['All','Needs approval','Check fit'],['All','Awaiting','Follow up','Won','Lost']][tab];
   root.innerHTML=hero(tabs[tab],titles[tab])+`<div class="workspace"><section class="stack">
-    <div class="tools"><label class="search">${icon('Search',19)}<input id="query" type="search" aria-label="Search opportunities" placeholder="Search jobs or buyers" value="${html(q)}"></label>${button('filters',`<span>Filters</span>${kind||date||filterFit||sort!==(tab===1?'Deadline':'Newest')?' •':''}`,'SlidersHorizontal','light','aria-label="Filters"')}${tab===0?ib('scan','Scan all sources now','RefreshCw','light'):''}</div>
-    <div class="modes">${scopes.map(s=>button('scope',s,'',scope===s?'chosen':'',`data-scope="${s}"`)).join('')}${tab===0?button('agenda','Upcoming','CalendarClock','upcoming'):''}</div>
-    ${tab===0?progress():''}<div id="results"></div></section>${agenda()}</div>`;
+    <div class="tools"><label class="search">${icon('Search',19)}<input id="query" type="search" aria-label="Search opportunities" placeholder="${scope==='Set aside'?'Search set aside':'Search leads'}" value="${html(q)}"></label>${button('filters',`<span>Filters</span>${kind||date||filterFit||sort!==(tab===1?'Deadline':'Newest')?' •':''}`,'SlidersHorizontal','light','aria-label="Filters"')}${tab===0?ib('scan','Scan all sources now','RefreshCw','light'):''}</div>
+    <div class="modes ${tab===0?'dailyModes':''}">${scopes.map(s=>button('scope',s==='Set aside'?`Set aside <b>${parked}</b>`:s,s==='Set aside'?'Archive':'',scope===s?'chosen':'',`data-scope="${s}" aria-pressed="${scope===s}"`)).join('')}${tab===0?button('agenda','Upcoming','CalendarClock','upcoming','aria-label="Upcoming deadlines"'):''}</div>
+    ${tab===0&&scope!=='Set aside'?progress():''}<div id="results"></div></section>${agenda()}</div>`;
   results();paint(root);
 }
 function results(){
-  let a=state.jobs.filter(j=>tab===0?(scope==='All leads'||j.stage===scope):tab===1?j.stage==='Pursuing'&&(scope==='All'||scope===j.fit):sent(j)&&(scope==='All'||j.stage===scope||scope==='Awaiting'&&j.stage==='Submitted'||scope==='Follow up'&&j.stage==='Submitted'&&j.follow));
+  const viewingAside=tab===0&&scope==='Set aside';
+  let a=viewingAside?state.jobs.filter(j=>j.shelved):activeJobs().filter(j=>tab===0?(scope==='All leads'||j.stage===scope):tab===1?j.stage==='Pursuing'&&(scope==='All'||scope===j.fit):sent(j)&&(scope==='All'||j.stage===scope||scope==='Awaiting'&&j.stage==='Submitted'||scope==='Follow up'&&j.stage==='Submitted'&&j.follow));
   const key=tab===2?'sent':'found';
   const active=[kind,date&&short(date),filterFit].filter(Boolean);
-  a=a.filter(j=>(!date||j[key]===date)&&(!kind||j.category===kind)&&(!filterFit||j.fit===filterFit)&&(!q||[j.title,j.buyer,j.notes,j.region,j.source,j.reference,j.next,j.category,j.fee].join(' ').toLowerCase().includes(q.toLowerCase())));
+  a=a.filter(j=>(!date||j[key]===date)&&(!kind||j.category===kind)&&(!filterFit||j.fit===filterFit)&&(!q||[j.title,j.buyer,j.notes,j.region,j.source,j.reference,j.next,j.category,j.fee,j.stage].join(' ').toLowerCase().includes(q.toLowerCase())));
   const sorted=sort==='Deadline'||scope==='Follow up';
   const byDate=j=>(sent(j)?j.follow:j.due)||'9999-12-31';
   a.sort((a,b)=>sorted?byDate(a).localeCompare(byDate(b))||(a.time||'24').localeCompare(b.time||'24'):sort==='Buyer'?a.buyer.localeCompare(b.buyer):b[key].localeCompare(a[key])||byDate(a).localeCompare(byDate(b))||a.source.localeCompare(b.source,undefined,{numeric:true}));
@@ -199,8 +226,8 @@ function results(){
     }
     out+=card(j);
   }
-  $('#results').innerHTML=(active.length?button('clear',active.map(html).join(' · '),'X','clear'):'')+
-    (out?out+'</div>':note(q||active.length?'No matches':'Nothing here yet',q||active.length?'Try another search or clear the filters.':'Add a lead or update an opportunity’s status.'))+
+  $('#results').innerHTML=(viewingAside?shelfHeading(a,!!(active.length||q)):'')+(active.length?button('clear',active.map(html).join(' · '),'X','clear'):'')+
+    (out?out+'</div>':note(q||active.length?'No matches':viewingAside?'Nothing set aside':'Nothing here yet',q||active.length?'Try another search or clear the filters.':viewingAside?'Open a lead and tap Set aside to save it here.':'Add a lead or update an opportunity’s status.'))+
     (a.length>visible?button('more',`Show more · ${a.length-visible} remaining`,'ChevronDown','light more'):'');
 }
 const rankings=[
@@ -251,7 +278,7 @@ function rankItem(j,i){
 }
 function priorityChart(){
   const r=rankings[rankIndex];
-  const list=state.jobs.map(j=>rankItem(j,rankIndex)).filter(Boolean)
+  const list=activeJobs().map(j=>rankItem(j,rankIndex)).filter(Boolean)
     .sort((a,b)=>b.score-a.score||a.days-b.days||b.j.found.localeCompare(a.j.found)||a.j.buyer.localeCompare(b.j.buyer));
   return `<section id="priorities" class="panel priority rank${rankIndex}" aria-label="Opportunity priorities">
     <div class="line"><h3>Priorities</h3><small>Open leads · ${list.length}</small></div>
@@ -276,7 +303,7 @@ function showRanks(){
 }
 function stats(root){
   const cutoff=range==='All time'?'':offset(range==='7 days'?-6:-29);
-  const jobs=state.jobs;
+  const jobs=activeJobs();
   const discovered=jobs.filter(j=>j.found>=cutoff);
   const pitches=jobs.filter(j=>sent(j)&&j.sent>=cutoff);
   const wins=pitches.filter(j=>j.stage==='Won').length,decided=pitches.filter(j=>j.stage!=='Submitted').length;
@@ -409,8 +436,9 @@ function filters(){
 function job(){return state.jobs.find(j=>j.id===selectedId)}
 function detail(j){
   selectedId=j.id;
-  sheet(j.stage,`<div class="detail" data-id="${j.id}"><div class="line">${badgeIcon(j)}<div><span class="buyer">${html(j.buyer)}</span><small>${html([j.category,j.region].filter(Boolean).join(' · '))}</small></div>${ib('edit','Edit lead','Pencil','light')}</div>
+  sheet(j.shelved?'Set aside · '+j.stage:j.stage,`<div class="detail" data-id="${j.id}"><div class="line">${badgeIcon(j)}<div><span class="buyer">${html(j.buyer)}</span><small>${html([j.category,j.region].filter(Boolean).join(' · '))}</small></div>${ib('edit','Edit lead','Pencil','light')}</div>
   <h2>${html(j.title)}</h2><div class="line">${badge(j)}<span class="due">${html(dueText(j))}</span></div>
+  ${j.shelved?`<p class="notice">Set aside ${short(j.shelved)}. Reactivate to return to ${destination(j)}.</p>`:button('shelve','Set aside','Archive','asideLink')}
   ${j.next?`<section class="focus"><h4>Next step</h4><p>${html(j.next)}</p></section>`:''}
   <div class="prelim">${metrics(j)}${plan(j).basis?`<p>${html(plan(j).basis)}</p>`:''}</div>
   <dl>${[['Fee or budget',j.fee],['Review',j.fit],['Reference',j.reference],['Discovered',short(j.found)],['Deadline',j.due?short(j.due)+(j.time?' · '+j.time+' Vila':''):''],['Sent',short(j.sent)],['Follow up',short(j.follow)],['Source',j.source]].map(([k,v])=>v?`<dt>${k}</dt><dd>${html(v)}</dd>`:'').join('')}</dl>
@@ -418,7 +446,7 @@ function detail(j){
   <div class="line refs">${link(j.url,j.url.startsWith('mailto:')?'Email route':j.source==='We Work Remotely'?'We Work Remotely':'View brief')}${link(j.receipt,'Submission record')}</div>
   ${j.history.length>1?`<details><summary>Activity</summary>${j.history.map(x=>`<p>${short(x.date)} · ${html(x.stage)}</p>`).join('')}</details>`:''}
   <div class="formfoot">
-   ${j.stage==='New'||j.stage==='Pursuing'?button('pass','Pass','','light')+ (j.stage==='New'?button('pursue','Pursue','Bookmark','primary'):button('submit','Record submission','Send','primary')):j.stage==='Submitted'?button('lost','Mark lost')+button('won','Mark won','Trophy','primary'):button('reopen',j.stage==='Passed'?'Return to scan':'Back to submitted','Undo2')}
+   ${j.shelved?button('restore','Reactivate','Undo2','primary'):j.stage==='New'||j.stage==='Pursuing'?button('pass','Pass','','light')+ (j.stage==='New'?button('pursue','Pursue','Bookmark','primary'):button('submit','Record submission','Send','primary')):j.stage==='Submitted'?button('lost','Mark lost')+button('won','Mark won','Trophy','primary'):button('reopen',j.stage==='Passed'?'Return to scan':'Back to submitted','Undo2')}
   </div></div>`);
 }
 function edit(j={},stage){
@@ -483,7 +511,14 @@ async function handleAction(el){
     case 'settings':settings();break;
     case 'agenda':sheet('Deadlines & follow-ups',agenda(true));break;
     case 'filters':filters();break;
-    case 'scope':scope=el.dataset.scope;visible=24;render();break;
+    case 'scope':{
+      const next=el.dataset.scope;
+      if((scope==='Set aside')!==(next==='Set aside')){q=date=filterFit=kind='';sort='Newest'}
+      scope=next;visible=24;render();break;
+    }
+    case 'shelve':case 'restore':await moveAside([{id:j.id,rev:j.rev}],action==='shelve');break;
+    case 'restore-list':confirmReturn();break;
+    case 'restore-confirm':await moveAside(visibleAside,false);break;
     case 'srcview':sweepView=el.dataset.scope;if(sweepKey.startsWith('manual:'))sweepKey='';status=q=coverageGroup='';visible=24;render();break;
     case 'coverage':sweepView='UN directory';sweepKey='';go(4);break;
     case 'bucket':status=status===el.dataset.scope?'':el.dataset.scope;$('#coverage').value=status;visible=24;listSources();break;
@@ -516,7 +551,7 @@ async function handleAction(el){
     case 'export':download('leads',JSON.stringify(state.jobs,null,2));break;
     case 'sample':download('example',JSON.stringify([{buyer:'Example studio',title:'Annual report',found:today(),source:'Pacific Jobs Scan',category:'Design',region:'Vanuatu',fit:'Check fit',stage:'New',due:'',time:'',fee:'',notes:'Confirm terms.',url:''}],null,2));break;
     case 'csv':{
-      const keys=['buyer','title','category','stage','fit','region','fee','bid','effort','window','basis','dueNote','found','due','time','sent','follow','source','url','next','notes','receipt','reference','group'];
+      const keys=['buyer','title','category','stage','shelved','fit','region','fee','bid','effort','window','basis','dueNote','found','due','time','sent','follow','source','url','next','notes','receipt','reference','group'];
       const cell=v=>'"'+String(v||'').replace(/^\s*[=+\-@]/,"'$&").replaceAll('"','""')+'"';
       download('leads','\ufeff'+[keys.join(','),...state.jobs.map(j=>keys.map(k=>cell(j[k]||({bid:plan(j).label==='Est. bid'?plan(j).value:'',effort:plan(j).effort,window:plan(j).windowText,basis:plan(j).basis,dueNote:j.due?'':plan(j).deadline})[k])).join(','))].join('\r\n'),'text/csv');break;
     }

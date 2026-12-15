@@ -379,4 +379,48 @@ dd{text-align:right;margin:0;font-weight:500}
 @media(max-width:710px){.priority{margin-top:13px;scroll-margin-top:74px}.rankTabs button{font-size:13px}.rankRow{gap:11px}.rankLead{font-size:14px}.rankLead span{font-size:13px}.priority p{font-size:13px}.banner .rankLink{font-size:13px;margin-bottom:-6px}.rankLead small{font-size:11.5px}}
 @media(max-width:380px){.rankTabs button{font-size:11.5px}.priority{padding:13px}.rankTabs{gap:2px;padding:3px}}
 
+.dailyModes button{min-height:44px;white-space:nowrap}
+.dailyModes [data-scope="Set aside"]{margin-left:auto;gap:7px}
+.dailyModes [data-scope="Set aside"]:not(.chosen){color:#13594f;background:#e7efea}
+.dailyModes [data-scope="Set aside"] b{padding:2px 6px;background:#ffffffb0;color:#13594f;border-radius:10px;font-size:12px;letter-spacing:0;font-weight:650;line-height:1.3}
+.dailyModes [data-scope="Set aside"].chosen b{background:#d6f9e6}
+.shelfIntro,.parkActions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.shelfIntro{background:#e5f0e9;color:#174942;border-radius:13px;padding:13px 16px;margin-bottom:16px}
+.shelfIntro small{display:block;margin-top:3px;color:#4c695f}
+.shelfIntro button,.parkActions button{flex-shrink:0;padding:0 14px;color:var(--accent);border-color:#c5dfd1}
+.parked.card{display:block;padding-right:0}
+.parked.card .open{width:100%;padding-right:18px}
+.parked.card .buyer{padding-right:0}
+.parkActions{padding:9px 0;margin:0 18px;border-top:1px solid var(--line)}
+.parkActions small{line-height:1.4}
+.parkActions button{font-size:14px;gap:6px;min-height:44px}
+.asideLink{background:#eef4ef;color:var(--accent);justify-content:flex-start;padding:0 14px;border:1px solid #dae7df;gap:8px;align-self:flex-start}
+@media(max-width:950px){
+  .dailyModes .upcoming{font-size:0;gap:0;min-width:40px;margin-left:0;padding:0}
+  .dailyModes button{padding:0 10px;font-size:13px}
+  .dailyModes{gap:3px;flex-wrap:nowrap}
+}
+@media(max-width:710px){
+  .dailyModes button{padding-inline:8px}
+  .dailyModes [data-scope="Set aside"]{gap:5px}
+  .dailyModes [data-scope="Set aside"] .icon{width:16px;height:16px}
+  .shelfIntro{padding:13px;gap:8px}
+  .shelfIntro b{font-size:14px}
+  .shelfIntro small{font-size:12px}
+  .shelfIntro button{font-size:13px;padding-inline:10px}
+  .parked.card .open{padding-right:14px}
+  .parkActions{margin:0 14px}
+}
+@media(max-width:390px){
+  .dailyModes [data-scope="Set aside"] .icon{display:none}
+  .dailyModes button{padding-inline:7px;font-size:12px}
+  .dailyModes [data-scope="Set aside"] b{padding-inline:4px;font-size:11px}
+}
+@media(max-width:350px){
+  .dailyModes{gap:1px}
+  .dailyModes button{padding-inline:6px}
+  .dailyModes .upcoming{min-width:34px}
+  .shelfIntro{flex-wrap:wrap}
+  .shelfIntro button{width:100%}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
