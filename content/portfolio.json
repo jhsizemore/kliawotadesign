@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-11",
+  "reviewedAt": "2026-12-18",
   "timezone": "Pacific/Efate",
   "projects": [
     {
@@ -64,9 +64,9 @@
       "status": "Active development · Aggregate snapshot",
       "description": "A music-discovery workflow for remixes, edits and mashups. The working catalogue remains private.",
       "metric": {
-        "count": 3502,
+        "count": 3824,
         "sourceCount": 7,
-        "asOf": "2026-12-10"
+        "asOf": "2026-12-17"
       }
     },
     {
@@ -137,6 +137,13 @@
       "title": "Pacific 2035 Command",
       "status": "Unreleased · Private creative prototypes",
       "description": "An interactive Pacific scenario chronicle and a turn-based Vanuatu strategy game, exploring branching developments through timelines, maps and playable choices.",
+      "unreleased": true
+    },
+    {
+      "id": "port-vila-christmas-quiz",
+      "title": "Port Vila Christmas Quiz",
+      "status": "Event-oriented build · Live unverified",
+      "description": "A host-led ten-question browser quiz with staged answer reveals, team scoring, source notes and optional media. The event build is committed; its live behaviour has not been independently checked.",
       "unreleased": true
     }
   ],
@@ -487,6 +494,19 @@
         "The private Reality Fracture draft companion underwent routine data validation, with 285 cards checked and no substantive change to ratings or confidence established in the available reviews. A stable tool does not need a new release merely because another review has taken place."
       ],
       "status": "The week's work was primarily review, research and maintenance. No new public project release was established in the available evidence. The Histomaps authoring system remains in development, Reality Fracture remains a private prototype, and the Odyssey fan set remains unreleased."
+    },
+    {
+      "id": "2026-12-18",
+      "from": "2026-12-12",
+      "through": "2026-12-18",
+      "publishedAt": "2026-12-18",
+      "title": "Designing for a room, not just a screen",
+      "paragraphs": [
+        "A Port Vila Christmas quiz entered the site codebase on 13 December. The ten-question experience separates the question from its answer reveal, supports optional team scoring and provides source notes, image enlargement and media playback. A follow-up revision changed one of the performance references. The design is aimed at a host and a group: the interface needs to keep the pace of a shared activity while leaving room for discussion.",
+        "The quiz is a small example of an interface built around an occasion rather than a permanent catalogue. Its code records the implementation, but does not establish how it performs in a room or whether its live route is currently reachable. The event build is not promoted here as a general public release.",
+        "DJ Radar's private index reached 3,824 populated track/version-and-artist records, up 322 from the previous snapshot. The latest First Seen date was 17 December 2026. Settings still specifies seven planned rotation sources; that figure does not measure successful scans."
+      ],
+      "status": "The quiz is an event-oriented public-site build, with live access unverified. The broader portfolio's existing release statuses are unchanged; the Odyssey fan set remains unreleased."
     }
   ]
 }
