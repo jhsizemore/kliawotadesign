@@ -46,7 +46,13 @@ form{display:grid;gap:18px}
 /* Sign-in and nautical chart */
 .login{display:grid;grid-template-columns:53% 47%;background:#fbfcf9;min-height:100dvh}
 .sea,.banner{position:relative;isolation:isolate;overflow:hidden;color:#fff;background:radial-gradient(ellipse at 65% 40%,#0a6057 0%,#074c49 40%,#033938 75%,#032f31)}
-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-2;pointer-events:none}
+canvas,.radar-still{position:absolute;inset:0;width:100%;height:100%;z-index:-2;pointer-events:none}
+.radar-still{object-fit:cover;object-position:74% 51%}
+.banner .radar-still{object-fit:contain;object-position:100% 50%;mask-image:linear-gradient(90deg,transparent 0%,black 46%)}
+@media(min-width:711px){
+  .sea .radar-still{object-position:66% 51%}
+  .banner .radar-still{width:min(100%,530px);left:auto;mask-image:linear-gradient(90deg,transparent 35%,black 70%)}
+}
 .sea{padding:clamp(32px,4.4vw,78px);display:flex;flex-direction:column;justify-content:space-between}
 .sea:after,.banner:after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(165deg,#042f30af,transparent 33%,transparent 66%,#022e31a8)}
 .brand,.studio,.coords span,.secure,.cap{display:inline-flex;align-items:center;gap:11px}

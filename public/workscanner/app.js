@@ -1,5 +1,4 @@
 import {channelFor,families,originOf,sourceReport,tenderRoute,money} from './origins.js';
-import {paint} from './chart.js';
 import {showPortals} from './portals.js';
 import {showCountries} from './countries.js';
 const app=document.querySelector('#app'),modal=document.querySelector('#sheet'),toast=document.querySelector('#toast');
@@ -8,6 +7,26 @@ const html=s=>String(s??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&
 const icon=(id,size=19)=>`<svg aria-hidden="true" width="${size}" height="${size}" class="icon"><use href="/workscanner/icons.svg#${id}"/></svg>`;
 const logo=`<span class="brand"><img alt="" src="/workscanner/mark.svg">Workscanner</span>`;
 const studio=`<div class="studio"><img alt="" src="/assets/kliawota-logo.webp">Kliawota Disaen</div>`;
+// Decide before allocating any canvas or loading the terrain generator.
+const lite=new URLSearchParams(location.search).get('lite')==='1';
+const stillRadar='<img class="radar-still" alt="" decoding="async" src="/workscanner/radar-still.webp">';
+function radar(){
+  if(lite)return '';
+  const desktop=window.matchMedia?.('(min-width: 951px) and (pointer: fine) and (hover: hover) and (prefers-reduced-motion: no-preference)');
+  if(!desktop?.matches || navigator.userAgentData?.mobile || navigator.deviceMemory<=4)return stillRadar;
+  return '<canvas aria-hidden="true"></canvas>';
+}
+async function paint(root){
+  const canvas=root.querySelector('canvas');
+  if(!canvas)return;
+  // A missing or unsupported animation must never block sign-in or the job list.
+  try{
+    const chart=await import('./chart.js');
+    if(canvas.isConnected)chart.paint(root);
+  }catch{
+    if(canvas.isConnected)canvas.outerHTML=stillRadar;
+  }
+}
 const now=()=>new Date(Date.now()+39600000).toISOString();
 const today=()=>now().slice(0,10);
 const when=(s,options)=>s?new Date(s.slice(0,10)+'T12:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',...options}):'';
@@ -85,7 +104,7 @@ function passInput(label,name,auto='current-password'){
   return `<label>${label}<span class="pass"><input type="password" name="${name}" autocomplete="${auto}" maxlength="256" ${auto==='new-password'?'minlength="10"':''} required>${ib('reveal','Show password','Eye')}</span></label>`;
 }
 function login(){
-  app.innerHTML=`<main class="login"><section class="sea"><canvas aria-hidden="true"></canvas>${logo}
+  app.innerHTML=`<main class="login"><section class="sea">${radar()}${logo}
   <div class="coords"><span>${icon('MapPin',15)} PORT VILA, VU</span><span>17°44′ S &nbsp; 168°19′ E</span></div></section>
   <section class="entry"><form id="login">${studio}<h1>Sign in</h1>
   ${state.needsLink?'<div class="notice">Open your private starter link on this device to use the initial password.</div>':''}
@@ -114,7 +133,7 @@ function render(){
   poll();
 }
 function hero(title,line){
-  return `<div class="banner"><canvas aria-hidden="true"></canvas><div><button class="cap" data-do="agenda" aria-label="Upcoming deadlines and follow-ups">${icon('CalendarDays',16)} ${when(today(),{weekday:'long',day:'numeric',month:'long'})} ${icon('ChevronRight',14)}</button><h1>${title}</h1><p>${line}</p>${tab<2?button('priorities','View priorities '+icon('ArrowRight',15),'ChartColumn','rankLink'):''}</div></div>`;
+  return `<div class="banner">${radar()}<div><button class="cap" data-do="agenda" aria-label="Upcoming deadlines and follow-ups">${icon('CalendarDays',16)} ${when(today(),{weekday:'long',day:'numeric',month:'long'})} ${icon('ChevronRight',14)}</button><h1>${title}</h1><p>${line}</p>${tab<2?button('priorities','View priorities '+icon('ArrowRight',15),'ChartColumn','rankLink'):''}</div></div>`;
 }
 function badge(j){
   const text=j.stage==='New'||j.stage==='Pursuing'?j.fit:j.stage;
@@ -830,7 +849,7 @@ async function boot(){
   try{
     const key=new URLSearchParams(location.hash.slice(1)).get('key');
     if(key){
-      history.replaceState(null,'',location.pathname);
+      history.replaceState(null,'',location.pathname+(lite?'?lite=1':''));
       try{await api('device',{key})}catch(e){loginError=e.message}
     }
     await refresh();
