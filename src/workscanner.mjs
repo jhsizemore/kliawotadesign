@@ -187,18 +187,6 @@ export class Workscanner {
       try{b=JSON.parse(raw)}catch{check(false,'Expected JSON.')}
       check(b&&typeof b==='object','Expected JSON.');
     }
-    // Temporary owner-requested rotation for the existing production starter only.
-    // Store only the verifier. A password change permanently disables this path.
-    if(new URL(req.url).origin==='https://kliawota.design'){
-      const current=this.get('auth');
-      if(current?.device && !current.starterRotation){
-        this.store.transactionSync(()=>{
-          const next={...current,device:'449f5a5df11435d34a5313fd76aaaf312b6628ac039d3c5d3e043f353c48036f',starterRotation:'2026-12-21'};
-          this.put('auth',next);
-          check(this.get('auth')?.device===next.device,'Could not update starter link.',503);
-        });
-      }
-    }
     const auth=this.get('auth');
     if(action==='init' && !auth){
       check(matches(await digest(b.key||''),setupDigest), 'Setup unavailable.',403);
