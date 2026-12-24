@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-18",
+  "reviewedAt": "2026-12-25",
   "timezone": "Pacific/Efate",
   "projects": [
     {
@@ -27,7 +27,7 @@
       "id": "histomaps",
       "title": "Histomaps",
       "status": "Public preview",
-      "description": "History seen as flowing streams, with interactive timelines and mobile reading experiments.",
+      "description": "History seen as flowing streams, with interactive timelines and mobile reading experiments. A Japan edition is undergoing visual-language design studies; it is not released.",
       "href": "https://histomaps.org/"
     },
     {
@@ -64,9 +64,9 @@
       "status": "Active development · Aggregate snapshot",
       "description": "A music-discovery workflow for remixes, edits and mashups. The working catalogue remains private.",
       "metric": {
-        "count": 3824,
+        "count": 4241,
         "sourceCount": 7,
-        "asOf": "2026-12-17"
+        "asOf": "2026-12-25"
       }
     },
     {
@@ -507,6 +507,19 @@
         "DJ Radar's private index reached 3,824 populated track/version-and-artist records, up 322 from the previous snapshot. The latest First Seen date was 17 December 2026. Settings still specifies seven planned rotation sources; that figure does not measure successful scans."
       ],
       "status": "The quiz is an event-oriented public-site build, with live access unverified. The broader portfolio's existing release statuses are unchanged; the Odyssey fan set remains unreleased."
+    },
+    {
+      "id": "2026-12-25",
+      "from": "2026-12-19",
+      "through": "2026-12-25",
+      "publishedAt": "2026-12-25",
+      "title": "Giving historical change a visual grammar",
+      "paragraphs": [
+        "This week's Histomaps design studies turned to Japan and the problem of representing political change without relying on labels alone. The work explores how stream width, colour, boundaries and texture can communicate historical relationships, and how symbols can distinguish transfers of power, fractures into multiple streams and connections between non-adjacent streams.",
+        "The design review narrowed the caption treatments to a consistent approach across six themes. A passage spanning 1575–1641 became a test case for combining the chosen treatments with changing stream widths. Wider scaling alternatives were proposed for further stress testing. These are design studies and decisions about the visual language, not a finished map or a public release.",
+        "DJ Radar's index reached 4,241 populated track/version-and-artist records, up 417 from the previous snapshot. The latest First Seen date was 25 December 2026. The planned rotation remains seven sources; it is not a measure of successful scans."
+      ],
+      "status": "The Japan edition is in design development. No new public release was verified during this review; existing public preview statuses are unchanged and the Odyssey fan set remains unreleased."
     }
   ]
 }
